@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classify, paint } from "./quantize.js";
-import { hexToRgb, PALETTE } from "./colors.js";
+import { COLORS, INK, hexToRgb, PALETTE } from "./colors.js";
 
 const rgba = (...pixels) => new Uint8ClampedArray(pixels.flatMap((p) => [...p, 255]));
 
@@ -23,6 +23,41 @@ describe("classify", () => {
     const background = [...classes].filter((c) => c === 0).length;
     const total = Object.values(counts).reduce((a, b) => a + b, 0) + background;
     expect(total).toBe(1000);
+  });
+});
+
+// The straightforward version: squared distance to each ink, first nearest wins.
+function reference(data) {
+  const inks = ["background", ...COLORS].map((name) => INK[name]);
+  return Uint8Array.from({ length: data.length / 4 }, (_, i) => {
+    let best = 0;
+    let bestDist = Infinity;
+    inks.forEach(([ir, ig, ib], c) => {
+      const d = (data[i * 4] - ir) ** 2 + (data[i * 4 + 1] - ig) ** 2 + (data[i * 4 + 2] - ib) ** 2;
+      if (d < bestDist) {
+        bestDist = d;
+        best = c;
+      }
+    });
+    return best;
+  });
+}
+
+describe("classify against the plain nearest-ink rule", () => {
+  it("matches on every channel value, including exact ties", () => {
+    const data = new Uint8ClampedArray(256 * 256 * 4);
+    for (let i = 0; i < 256 * 256; i++) {
+      data[i * 4] = i & 255;
+      data[i * 4 + 1] = i >> 8;
+      data[i * 4 + 2] = (i * 7) & 255;
+      data[i * 4 + 3] = 255;
+    }
+    const { classes, counts } = classify(data);
+    const expected = reference(data);
+    expect(classes).toEqual(expected);
+    COLORS.forEach((name, i) => {
+      expect(counts[name]).toBe(expected.filter((c) => c === i + 1).length);
+    });
   });
 });
 
