@@ -58,7 +58,8 @@ export function classify(rgba) {
 
 /** Write the display palette for each class into an RGBA buffer. */
 export function paint(classes, rgba = new Uint8ClampedArray(classes.length * 4)) {
-  const pixels = new Uint32Array(rgba.buffer, rgba.byteOffset, classes.length);
+  // Sized to rgba itself, so a short buffer drops the extra pixels, as byte writes would.
+  const pixels = new Uint32Array(rgba.buffer, rgba.byteOffset, rgba.length >> 2);
   for (let i = 0; i < classes.length; i++) pixels[i] = PALETTE_PIXELS[classes[i]];
   return rgba;
 }

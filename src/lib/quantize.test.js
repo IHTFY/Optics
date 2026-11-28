@@ -69,4 +69,10 @@ describe("paint", () => {
     expect(out[7]).toBe(255);
   });
 
+  it("stays inside a destination too short for every class", () => {
+    const buffer = new Uint8ClampedArray(8);
+    paint(new Uint8Array([1, 1]), buffer.subarray(0, 4));
+    expect([...buffer.slice(0, 3)]).toEqual(hexToRgb(PALETTE.red));
+    expect([...buffer.slice(4)]).toEqual([0, 0, 0, 0]);
+  });
 });
