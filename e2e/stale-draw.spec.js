@@ -1,27 +1,21 @@
 import { expect, test } from "@playwright/test";
+import { watchCards } from "./card-hooks.js";
 
-test("a draw finishing after Next round cannot replace that round's pending card", async ({ page, baseURL }) => {
+for (const mode of ["worker", "main"]) test(`a draw finishing after Next round cannot replace that round's pending card (${mode})`, async ({ page, baseURL }) => {
   await page.route("**/*", (route) =>
     new URL(route.request().url()).origin === new URL(baseURL).origin ? route.continue() : route.abort()
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // The third card made is held; the game is waiting on it when Next round is pressed.
+  await page.addInitScript(watchCards, { mode, hold: 3 });
   await page.addInitScript(() => {
     let seed = 0;
     crypto.getRandomValues = (array) => { array[0] = ++seed; return array; };
     Math.random = () => 0;
-    const encode = OffscreenCanvas.prototype.convertToBlob;
-    let encoded = 0;
-    OffscreenCanvas.prototype.convertToBlob = async function (...args) {
-      const held = ++encoded === 3;
-      if (held) await new Promise((resolve) => { window.__releaseHeldCard = resolve; });
-      const blob = await encode.apply(this, args);
-      if (held) window.__heldBlob = blob;
-      return blob;
-    };
     const create = URL.createObjectURL;
     URL.createObjectURL = (blob) => {
       const src = create.call(URL, blob);
-      if (blob === window.__heldBlob) window.__heldSrc = src;
+      if (blob === window.__cards.heldBlob) window.__heldSrc = src;
       return src;
     };
     const revoke = URL.revokeObjectURL;
@@ -44,7 +38,7 @@ test("a draw finishing after Next round cannot replace that round's pending card
     const g = window.__game;
     return { id: g.pending.id, seed: g.pending.seed, line: g.line.map((c) => c.id), target: g.target };
   });
-  await page.evaluate(() => window.__releaseHeldCard());
+  await page.evaluate(() => window.__cards.release());
   await page.waitForFunction(() => window.__heldSrc !== undefined);
   expect(await page.evaluate(() => ({
     id: window.__game.pending.id,

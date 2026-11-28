@@ -1,13 +1,8 @@
-import { drawArt } from "./art.js";
-import { COLORS, inkCss } from "./colors.js";
-import { classify, paint } from "./quantize.js";
-import { createRng, randomSeed } from "./rng.js";
+import { COLORS } from "./colors.js";
+import { CARD_HEIGHT, CARD_PIXELS, CARD_WIDTH, drawCard } from "./draw-card.js";
+import { randomSeed } from "./rng.js";
 
-// Fixed internal resolution (5:8 like a playing card). Counts never depend
-// on the device or on the size the card is displayed at.
-export const CARD_WIDTH = 400;
-export const CARD_HEIGHT = 640;
-export const CARD_PIXELS = CARD_WIDTH * CARD_HEIGHT;
+export { CARD_HEIGHT, CARD_PIXELS, CARD_WIDTH };
 
 let nextId = 1;
 
@@ -28,21 +23,51 @@ async function toUrl(canvas) {
   return canvas.toDataURL("image/png");
 }
 
+/** The fallback: draw on this thread. */
+async function renderHere(seed) {
+  const canvas = makeCanvas(CARD_WIDTH, CARD_HEIGHT);
+  const counts = drawCard(canvas.getContext("2d", { willReadFrequently: true }), seed);
+  return { counts, src: await toUrl(canvas) };
+}
+
+// The worker draws and encodes, so a card never holds up a tap or a frame.
+// undefined: not started yet; null: unusable here, or failed to start.
+let worker;
+let nextJob = 1;
+const jobs = new Map();
+
+function openWorker() {
+  if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined") return null;
+  const opened = new Worker(new URL("./card.worker.js", import.meta.url), { type: "module" });
+  opened.addEventListener("message", ({ data: { job, counts, blob } }) => {
+    jobs.get(job).resolve({ counts, src: URL.createObjectURL(blob) });
+    jobs.delete(job);
+  });
+  opened.addEventListener("error", () => {
+    worker = null;
+    opened.terminate();
+    const stranded = [...jobs.values()];
+    jobs.clear();
+    for (const { seed, resolve } of stranded) resolve(renderHere(seed));
+  });
+  return opened;
+}
+
+function render(seed) {
+  if (worker === undefined) worker = openWorker();
+  if (!worker) return renderHere(seed);
+  return new Promise((resolve) => {
+    const job = nextJob++;
+    jobs.set(job, { seed, resolve });
+    worker.postMessage({ job, seed });
+  });
+}
+
 /** Render a card from a seed. Returns its image URL and exact pixel counts. */
 export async function createCard(seed = randomSeed()) {
-  const canvas = makeCanvas(CARD_WIDTH, CARD_HEIGHT);
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-
-  ctx.fillStyle = inkCss("background");
-  ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
-  drawArt(ctx, createRng(seed), CARD_WIDTH, CARD_HEIGHT);
-
-  const image = ctx.getImageData(0, 0, CARD_WIDTH, CARD_HEIGHT);
-  const { classes, counts } = classify(image.data);
-  paint(classes, image.data);
-  ctx.putImageData(image, 0, 0);
-
-  return { id: nextId++, seed, src: await toUrl(canvas), counts };
+  const id = nextId++;
+  const { counts, src } = await render(seed);
+  return { id, seed, src, counts };
 }
 
 export const percent = (count) => (100 * count) / CARD_PIXELS;

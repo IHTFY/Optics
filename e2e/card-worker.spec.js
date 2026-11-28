@@ -1,0 +1,84 @@
+import { expect, test } from "@playwright/test";
+
+const SEEDS = [1, 2, 3, 12345, 7919];
+
+// Counts every pixel read on the page's own thread, and every card worker started.
+const countMainThreadWork = () => {
+  window.__mainReads = 0;
+  window.__workers = 0;
+  for (const proto of [CanvasRenderingContext2D.prototype, OffscreenCanvasRenderingContext2D.prototype]) {
+    const read = proto.getImageData;
+    proto.getImageData = function (...args) {
+      window.__mainReads++;
+      return read.apply(this, args);
+    };
+  }
+  const Real = Worker;
+  window.Worker = class extends Real {
+    constructor(...args) {
+      super(...args);
+      window.__workers++;
+    }
+  };
+};
+
+const countsFor = (page) =>
+  page.evaluate(async (seeds) => {
+    const { createCard } = await import("/src/lib/card.js");
+    const out = [];
+    for (const seed of seeds) out.push((await createCard(seed)).counts);
+    return out;
+  }, SEEDS);
+
+test("cards are drawn on a worker, not on the page's own thread", async ({ page }) => {
+  await page.addInitScript(countMainThreadWork);
+  await page.goto("/");
+  await expect(page.locator(".deck .slot")).toHaveCount(1);
+  await page.waitForFunction(() => window.__game.pending.src.startsWith("blob:"));
+  await countsFor(page);
+  expect(await page.evaluate(() => ({ reads: window.__mainReads, workers: window.__workers }))).toEqual({ reads: 0, workers: 1 });
+});
+
+test("a worker, the same page without Worker, and a worker that cannot start all draw the same cards", async ({ browser }) => {
+  const modes = {
+    worker: () => {},
+    // No Worker: the page draws on its own thread.
+    none: () => delete window.Worker,
+    // A Worker whose script never loads: its error event hands the drawing to the page.
+    broken: () => {
+      const Real = Worker;
+      window.Worker = class extends Real {
+        constructor(url, options) {
+          super("/missing-card-worker.js", options);
+        }
+      };
+    },
+  };
+  const counts = {};
+  for (const [mode, setup] of Object.entries(modes)) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.addInitScript(setup);
+    await page.goto("/");
+    counts[mode] = await countsFor(page);
+    await context.close();
+  }
+  expect(counts.worker).toHaveLength(SEEDS.length);
+  expect(counts.worker[0]).not.toEqual(counts.worker[1]);
+  expect(counts.none).toEqual(counts.worker);
+  expect(counts.broken).toEqual(counts.worker);
+});
+
+test("the game starts when the card worker cannot", async ({ page }) => {
+  await page.addInitScript(() => {
+    const Real = Worker;
+    window.Worker = class extends Real {
+      constructor(url, options) {
+        super("/missing-card-worker.js", options);
+      }
+    };
+  });
+  await page.goto("/");
+  await expect(page.locator(".deck .slot")).toHaveCount(1);
+  await page.waitForFunction(() => window.__game.pending.src.startsWith("blob:"));
+});
