@@ -3,6 +3,22 @@ import { expect, test } from "@playwright/test";
 // The glide of a dropped card is stretched, so a second press is certain to land inside it.
 const GLIDE_SLOWDOWN = 8;
 
+/** Place cards at the line's start. Waits on the game itself, not the deck: the deck can still show the outgoing card,
+ *  and placing before the next card is drawn does nothing. */
+async function fillLine(page, cards) {
+  for (let i = 0; i < cards; i++) {
+    const placed = await page.evaluate(async () => {
+      while (!window.__game.pending) await new Promise(requestAnimationFrame);
+      const length = window.__game.line.length;
+      window.__game.moveTo(0);
+      await window.__game.place();
+      return window.__game.line.length - length;
+    });
+    expect(placed).toBe(1);
+  }
+  await expect(page.locator(".deck .slot")).toHaveCount(1);
+}
+
 async function open(page, baseURL) {
   await page.route("**/*", (route) =>
     new URL(route.request().url()).origin === new URL(baseURL).origin ? route.continue() : route.abort()
@@ -144,13 +160,7 @@ test("grabbing the gliding card where it is, away from its slot, starts a drag f
 test("holding the gliding card still near the edge of a long line keeps the line and slot, and letting go glides it on", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await open(page, baseURL);
-  for (let i = 0; i < 6; i++) {
-    await page.evaluate(() => {
-      window.__game.moveTo(0);
-      window.__game.place();
-    });
-    await expect(page.locator(".deck .slot")).toHaveCount(1);
-  }
+  await fillLine(page, 6);
   await expect
     .poll(() => page.evaluate(() => document.querySelector(".line").scrollWidth - document.querySelector(".line").clientWidth))
     .toBeGreaterThan(200);
@@ -202,13 +212,7 @@ test("holding the gliding card still near the edge of a long line keeps the line
 test("a card dropped near the edge of a long line stays in the slot it was released over", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await open(page, baseURL);
-  for (let i = 0; i < 6; i++) {
-    await page.evaluate(() => {
-      window.__game.moveTo(0);
-      window.__game.place();
-    });
-    await expect(page.locator(".deck .slot")).toHaveCount(1);
-  }
+  await fillLine(page, 6);
   await expect
     .poll(() => page.evaluate(() => document.querySelector(".line").scrollWidth - document.querySelector(".line").clientWidth))
     .toBeGreaterThan(200);
