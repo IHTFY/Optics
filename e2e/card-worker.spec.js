@@ -103,8 +103,26 @@ test("the game starts when the card worker cannot", async ({ page }) => {
 });
 
 test("the game starts when the card worker's script never arrives", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__workerErrors = 0;
+    window.__terminated = 0;
+    const Real = Worker;
+    window.Worker = class extends Real {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener("error", () => window.__workerErrors++);
+      }
+      terminate() {
+        window.__terminated++;
+        super.terminate();
+      }
+    };
+  });
   // Requests for the worker script are never answered, so the worker neither starts nor fails.
-  await page.route(/card\.worker\.js/, () => {});
+  let requested = 0;
+  await page.route(/card\.worker\.js/, () => requested++);
   await page.goto("/");
   await page.waitForFunction(() => window.__game.pending?.src.startsWith("blob:"), null, { timeout: 20000 });
+  expect(requested).toBe(1);
+  expect(await page.evaluate(() => ({ errors: window.__workerErrors, terminated: window.__terminated }))).toEqual({ errors: 0, terminated: 1 });
 });
