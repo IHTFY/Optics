@@ -39,7 +39,7 @@ test("cards are drawn on a worker, not on the page's own thread", async ({ page 
   expect(await page.evaluate(() => ({ reads: window.__mainReads, workers: window.__workers }))).toEqual({ reads: 0, workers: 1 });
 });
 
-test("a worker, the same page without Worker, and a worker that cannot start all draw the same cards", async ({ browser }) => {
+test("a worker, no Worker, and a worker that cannot start or cannot encode all draw the same cards", async ({ browser }) => {
   const modes = {
     worker: () => {},
     // No Worker: the page draws on its own thread.
@@ -53,12 +53,29 @@ test("a worker, the same page without Worker, and a worker that cannot start all
         }
       };
     },
+    // A Worker constructor that throws, as a content security policy can make it.
+    blocked: () => {
+      window.Worker = class {
+        constructor() {
+          throw new DOMException("Blocked", "SecurityError");
+        }
+      };
+    },
+    // A worker that draws but cannot encode: it sends the counts without an image.
+    unencoded: () => {},
   };
   const counts = {};
   for (const [mode, setup] of Object.entries(modes)) {
     const context = await browser.newContext();
     const page = await context.newPage();
     await page.addInitScript(setup);
+    if (mode === "unencoded") {
+      await page.route(/card\.worker\.js/, async (route) => {
+        const script = await (await route.fetch()).text();
+        const fail = "OffscreenCanvas.prototype.convertToBlob = () => Promise.reject(new Error('No encoder'));\n";
+        await route.fulfill({ body: fail + script, contentType: "text/javascript" });
+      });
+    }
     await page.goto("/");
     counts[mode] = await countsFor(page);
     await context.close();
@@ -67,6 +84,8 @@ test("a worker, the same page without Worker, and a worker that cannot start all
   expect(counts.worker[0]).not.toEqual(counts.worker[1]);
   expect(counts.none).toEqual(counts.worker);
   expect(counts.broken).toEqual(counts.worker);
+  expect(counts.blocked).toEqual(counts.worker);
+  expect(counts.unencoded).toEqual(counts.worker);
 });
 
 test("the game starts when the card worker cannot", async ({ page }) => {

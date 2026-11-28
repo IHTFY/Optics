@@ -5,9 +5,12 @@ if (typeof OffscreenCanvas === "undefined" || !new OffscreenCanvas(1, 1).getCont
   throw new Error("No 2D OffscreenCanvas in this worker");
 }
 
-// A request is { job, seed }; the reply is { job, counts, blob }.
+// A request is { job, seed }; the reply is { job, counts, blob }, with no blob if encoding failed.
 self.onmessage = ({ data: { job, seed } }) => {
   const canvas = new OffscreenCanvas(CARD_WIDTH, CARD_HEIGHT);
   const counts = drawCard(canvas.getContext("2d", { willReadFrequently: true }), seed);
-  canvas.convertToBlob({ type: "image/png" }).then((blob) => self.postMessage({ job, counts, blob }));
+  canvas.convertToBlob({ type: "image/png" }).then(
+    (blob) => self.postMessage({ job, counts, blob }),
+    () => self.postMessage({ job, counts }),
+  );
 };

@@ -40,8 +40,10 @@ function openWorker() {
   if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined") return null;
   const opened = new Worker(new URL("./card.worker.js", import.meta.url), { type: "module" });
   opened.addEventListener("message", ({ data: { job, counts, blob } }) => {
-    jobs.get(job).resolve({ counts, src: URL.createObjectURL(blob) });
+    const { seed, resolve } = jobs.get(job);
     jobs.delete(job);
+    // No blob: the worker drew the card but could not encode it.
+    resolve(blob ? { counts, src: URL.createObjectURL(blob) } : renderHere(seed));
   });
   opened.addEventListener("error", () => {
     worker = null;
@@ -54,7 +56,13 @@ function openWorker() {
 }
 
 function render(seed) {
-  if (worker === undefined) worker = openWorker();
+  if (worker === undefined) {
+    try {
+      worker = openWorker();
+    } catch {
+      worker = null; // For example, a content security policy that blocks workers.
+    }
+  }
   if (!worker) return renderHere(seed);
   return new Promise((resolve) => {
     const job = nextJob++;
