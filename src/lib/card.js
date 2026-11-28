@@ -35,22 +35,28 @@ async function renderHere(seed) {
 let worker;
 let nextJob = 1;
 const jobs = new Map();
+// A worker script that never arrives fires no error, so the worker gets this long to answer its first card.
+const FIRST_REPLY_MS = 10000;
 
 function openWorker() {
   if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined") return null;
   const opened = new Worker(new URL("./card.worker.js", import.meta.url), { type: "module" });
-  opened.addEventListener("message", ({ data: { job, counts, blob } }) => {
-    const { seed, resolve } = jobs.get(job);
-    jobs.delete(job);
-    // No blob: the worker drew the card but could not encode it.
-    resolve(blob ? { counts, src: URL.createObjectURL(blob) } : renderHere(seed));
-  });
-  opened.addEventListener("error", () => {
+  const giveUp = () => {
+    clearTimeout(deadline);
     worker = null;
     opened.terminate();
     const stranded = [...jobs.values()];
     jobs.clear();
     for (const { seed, resolve } of stranded) resolve(renderHere(seed));
+  };
+  const deadline = setTimeout(giveUp, FIRST_REPLY_MS);
+  opened.addEventListener("error", giveUp);
+  opened.addEventListener("message", ({ data: { job, counts, blob } }) => {
+    clearTimeout(deadline);
+    const { seed, resolve } = jobs.get(job);
+    jobs.delete(job);
+    // No blob: the worker drew the card but could not encode it.
+    resolve(blob ? { counts, src: URL.createObjectURL(blob) } : renderHere(seed));
   });
   return opened;
 }

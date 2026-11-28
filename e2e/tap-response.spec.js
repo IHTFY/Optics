@@ -22,7 +22,7 @@ for (const mode of ["worker", "main"]) test(`placing a card draws no new card un
       }, { capture: true });
     }
     // Every card is asked for once, then encoded as the last step of drawing it.
-    window.__cards.onStart = () => {
+    window.__onCardStart = () => {
       if (answering) window.__drawsBeforeFrame++;
     };
   });

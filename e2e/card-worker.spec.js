@@ -101,3 +101,10 @@ test("the game starts when the card worker cannot", async ({ page }) => {
   await expect(page.locator(".deck .slot")).toHaveCount(1);
   await page.waitForFunction(() => window.__game.pending.src.startsWith("blob:"));
 });
+
+test("the game starts when the card worker's script never arrives", async ({ page }) => {
+  // Requests for the worker script are never answered, so the worker neither starts nor fails.
+  await page.route(/card\.worker\.js/, () => {});
+  await page.goto("/");
+  await page.waitForFunction(() => window.__game.pending?.src.startsWith("blob:"), null, { timeout: 20000 });
+});
