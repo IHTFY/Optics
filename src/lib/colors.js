@@ -1,4 +1,4 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+// @ts-nocheck -- existing strict-lint exception, tracked in #59
 export const COLORS = ["red", "blue", "yellow", "cyan"];
 
 // Pure "ink" colors used while drawing. Every pixel is later snapped to the

@@ -1,5 +1,5 @@
 <script>
-  // @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+  // @ts-nocheck -- existing strict-lint exception, tracked in #59
   import { onMount, tick } from "svelte";
   import { flip } from "svelte/animate";
   import Card from "./components/Card.svelte";

@@ -1,4 +1,4 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+// @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { expect, test } from "@playwright/test";
 
 test("placing a card draws no new card until the placed card has been shown", async ({ page, baseURL }) => {

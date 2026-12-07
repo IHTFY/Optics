@@ -1,4 +1,4 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+// @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { mount } from "svelte";
 import "@fontsource/anton/latin-400.css";
 import "./app.css";

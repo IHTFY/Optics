@@ -1,4 +1,4 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+// @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { drawArt } from "./art.js";
 import { COLORS, inkCss } from "./colors.js";
 import { classify, paint } from "./quantize.js";

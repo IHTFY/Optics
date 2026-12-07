@@ -1,4 +1,4 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+// @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { COLORS, INK, inkCss } from "./colors.js";
 
 // Random card art in the spirit of "Illusion": bold, flat, graphic

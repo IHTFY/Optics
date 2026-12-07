@@ -1,5 +1,5 @@
 <script>
-  // @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+  // @ts-nocheck -- existing strict-lint exception, tracked in #59
   import { fly } from "svelte/transition";
   import { backOut } from "svelte/easing";
   import { COLORS, formatPercent } from "../lib/card.js";

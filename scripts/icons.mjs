@@ -1,4 +1,4 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+// @ts-nocheck -- existing strict-lint exception, tracked in #59
 // Makes every icon from eyeball.svg: the favicon, the manifest icons, and the maskable icon, whose art sits
 // inside the maskable safe zone on a full-bleed background, so an installed icon fills whatever shape the
 // phone cuts. Run `node scripts/icons.mjs` after the art changes.

@@ -1,4 +1,4 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+// @ts-nocheck -- existing strict-lint exception, tracked in #59
 // Small seeded PRNG (mulberry32) so a card can be regenerated from its seed.
 export function createRng(seed) {
   let a = seed >>> 0;

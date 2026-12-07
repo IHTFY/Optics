@@ -1,4 +1,4 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+// @ts-nocheck -- existing strict-lint exception, tracked in #59
 /**
  * Cards show their amounts to 0.1%, so two cards closer than that look equal.
  * That is 0.1% of a 400x640 card (256,000 pixels). Cards in a line are always

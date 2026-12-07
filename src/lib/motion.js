@@ -1,4 +1,4 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+// @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { cubicOut, backOut } from "svelte/easing";
 import { crossfade } from "svelte/transition";
 

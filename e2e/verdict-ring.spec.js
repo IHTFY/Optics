@@ -1,4 +1,4 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+// @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { expect, test } from "@playwright/test";
 
 // The verdict ring around a challenged card is an outline, and the cards sit --line-gap apart. A ring that reaches

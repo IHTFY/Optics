@@ -121,7 +121,7 @@ export default defineConfig(
     },
   },
   {
-    // Existing checkJs exceptions with @ts-nocheck headers, tracked in #ISSUE.
+    // Existing checkJs exceptions with @ts-nocheck headers, tracked in #59.
     files: TS_NOCHECK_FILES,
     rules: {
       "@typescript-eslint/ban-ts-comment": [
@@ -131,13 +131,13 @@ export default defineConfig(
     },
   },
   {
-    // Existing Svelte checkJs exceptions with @ts-nocheck headers, tracked in #ISSUE.
+    // Existing Svelte checkJs exceptions with @ts-nocheck headers, tracked in #59.
     files: SVELTE_NOCHECK_FILES,
     rules: {
       "no-warning-comments": "off",
     },
   },
-  // Existing strict-lint exceptions, tracked in #ISSUE.
+  // Existing strict-lint exceptions, tracked in #59.
   {
     files: ["e2e/ads.spec.js"],
     rules: {

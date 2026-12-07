@@ -1,5 +1,5 @@
 <script>
-  // @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+  // @ts-nocheck -- existing strict-lint exception, tracked in #59
   import { untrack } from "svelte";
   import { Tween } from "svelte/motion";
   import { cubicInOut } from "svelte/easing";

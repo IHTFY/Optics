@@ -1,5 +1,5 @@
 <script>
-  // @ts-nocheck -- existing strict-lint exception, tracked in #ISSUE
+  // @ts-nocheck -- existing strict-lint exception, tracked in #59
   let { sorted = false, onchange, disabled = false } = $props();
   let position = $state(null);
   let pointer = null;
