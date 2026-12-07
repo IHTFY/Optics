@@ -41,16 +41,19 @@
   style:--position={value} onpointerdown={start} onpointermove={move}
   onpointerup={finish} onpointercancel={finish}
   onlostpointercapture={(event) => event.target === event.currentTarget && finish(event)}>
-  <span class="thumb" aria-hidden="true"></span>
   <button {disabled} aria-pressed={!sorted} onclick={() => choose(false)}>Played</button>
   <button {disabled} aria-pressed={sorted} onclick={() => choose(true)}>Sorted</button>
+  <!-- The thumb is a lit copy of the labels clipped to its rectangle, so a letter on its edge is two-tone, never faded. -->
+  <span class="thumb" aria-hidden="true">
+    <span class="lit"><span>Played</span><span>Sorted</span></span>
+  </span>
 </div>
 
 <style>
   .toggle {
     position: relative;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     padding: 4px;
     border-radius: 14px;
     background: var(--surface);
@@ -60,33 +63,44 @@
   }
   .thumb {
     position: absolute;
-    inset: 4px auto 4px 4px;
-    width: calc((100% - 8px) / 2);
-    border-radius: 10px;
-    background: var(--accent);
-    box-shadow: 0 2px 8px #0003;
-    transform: translateX(calc(var(--position) * 100%));
-    transition: transform 380ms cubic-bezier(0.22, 1.15, 0.36, 1);
+    inset: 4px 0;
+    pointer-events: none;
+    filter: drop-shadow(0 2px 4px #0003);
   }
-  .sliding .thumb { transition: none; }
+  .lit {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 0 4px;
+    background: var(--accent);
+    color: var(--on-accent);
+    clip-path: inset(0 calc(4px + (1 - var(--position)) * (50% - 4px)) 0 calc(4px + var(--position) * (50% - 4px)) round 10px);
+    transition: clip-path 380ms cubic-bezier(0.22, 1.15, 0.36, 1);
+  }
+  .lit span { display: grid; place-items: center; text-align: center; }
+  .sliding .lit { transition: none; }
+  button, .lit {
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
   button {
-    position: relative;
     min-height: 40px;
+    padding: 0;
     border: none;
     border-radius: 10px;
     background: transparent;
     color: var(--muted);
-    font: inherit;
-    font-size: 0.95rem;
-    font-weight: 600;
+    font-family: inherit;
+    line-height: inherit;
     cursor: pointer;
     touch-action: pan-y;
-    transition: color 180ms;
   }
-  button[aria-pressed="true"] { color: var(--on-accent); }
   button:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+  /* The thumb paints over the other half, so an unselected ring stays inside its own. */
+  button[aria-pressed="false"]:focus-visible { outline-offset: -2px; }
   button:disabled { cursor: default; }
   @media (prefers-reduced-motion: reduce) {
-    .thumb, button { transition: none; }
+    .lit { transition: none; }
   }
 </style>
