@@ -53,7 +53,7 @@
   .toggle {
     position: relative;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     padding: 4px;
     border-radius: 14px;
     background: var(--surface);
@@ -71,14 +71,14 @@
     position: absolute;
     inset: 0;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     padding: 0 4px;
     background: var(--accent);
     color: var(--on-accent);
     clip-path: inset(0 calc(4px + (1 - var(--position)) * (50% - 4px)) 0 calc(4px + var(--position) * (50% - 4px)) round 10px);
     transition: clip-path 380ms cubic-bezier(0.22, 1.15, 0.36, 1);
   }
-  .lit span { display: grid; place-items: center; }
+  .lit span { display: grid; place-items: center; text-align: center; }
   .sliding .lit { transition: none; }
   button, .lit {
     font-size: 0.95rem;
@@ -86,6 +86,7 @@
   }
   button {
     min-height: 40px;
+    padding: 0;
     border: none;
     border-radius: 10px;
     background: transparent;
@@ -96,6 +97,8 @@
     touch-action: pan-y;
   }
   button:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+  /* The thumb paints over the other half, so an unselected ring stays inside its own. */
+  button[aria-pressed="false"]:focus-visible { outline-offset: -2px; }
   button:disabled { cursor: default; }
   @media (prefers-reduced-motion: reduce) {
     .lit { transition: none; }
