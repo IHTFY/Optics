@@ -118,18 +118,27 @@
       }
     };
     lineEl.addEventListener("wheel", onWheel, { passive: false });
-    return () => lineEl.removeEventListener("wheel", onWheel);
+
+    // Text size can resize the line without a window resize. Ignore scrollbar changes.
+    const resize = new ResizeObserver(() => scrollPendingIntoView("instant"));
+    resize.observe(lineEl, { box: "border-box" });
+    return () => {
+      resize.disconnect();
+      lineEl.removeEventListener("wheel", onWheel);
+    };
   });
+
+  function scrollPendingIntoView(behavior) {
+    if (drag || !game.canPlace) return;
+    lineEl?.querySelector(".is-pending:not([inert])")
+      ?.scrollIntoView({ behavior, block: "nearest", inline: "nearest" });
+  }
 
   // Keep the pending card in view when it moves by tap or keyboard.
   $effect(() => {
     game.slot;
     if (drag) return;
-    tick().then(() => {
-      lineEl
-        ?.querySelector(".is-pending")
-        ?.scrollIntoView({ behavior: ms(1) ? "smooth" : "auto", block: "nearest", inline: "nearest" });
-    });
+    tick().then(() => scrollPendingIntoView(ms(1) ? "smooth" : "auto"));
   });
 
   // After a challenge, bring the first misplaced card into view.

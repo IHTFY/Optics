@@ -308,6 +308,48 @@ test("layout fits the viewport in portrait and landscape", async ({ page }) => {
   }
 });
 
+test("growing text mid-round keeps the pending card and Place button in view", async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  await start(page);
+  const setTextSize = (size) => page.evaluate((px) => {
+    document.documentElement.style.fontSize = `${px}px`;
+  }, size);
+  await setTextSize(16);
+
+  const line = page.locator(".line");
+  const committed = line.locator(".slot:not(.is-pending):not([inert])");
+  const nextImage = page.locator(".deck .slot:not([inert]) img");
+  const selectRightmost = async () => {
+    await expect.poll(() => nextImage.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    await page.keyboard.press("ArrowLeft"); // Select the rightmost slot from the deck.
+    await expect(line.locator(".slot:not([inert])").last()).toHaveClass(/is-pending/);
+  };
+  for (let i = 0; i < 4; i++) {
+    await selectRightmost();
+    await page.keyboard.press("Enter");
+    await expect(committed).toHaveCount(i + 2);
+  }
+  await selectRightmost();
+
+  const clippedBy = () => placeBtn(page).evaluate((button) => {
+    const line = button.closest(".line");
+    const card = button.closest(".slot").getBoundingClientRect();
+    const place = button.getBoundingClientRect();
+    const label = document.createRange();
+    label.selectNodeContents(button);
+    const text = label.getBoundingClientRect();
+    const left = line.getBoundingClientRect().left + line.clientLeft;
+    const right = left + line.clientWidth;
+    return Math.max(left - Math.min(card.left, place.left, text.left),
+      Math.max(card.right, place.right, text.right) - right);
+  });
+
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+  await expect.poll(clippedBy).toBeLessThanOrEqual(1);
+  await setTextSize(24);
+  await expect.poll(clippedBy).toBeLessThanOrEqual(1);
+});
+
 test("no two cards in a line are within 0.1% of each other", async ({ page }) => {
   await start(page);
   for (let i = 0; i < 8; i++) {
