@@ -195,8 +195,9 @@ for (const [width, height] of TOGGLE_SIZES) {
       expect(worst.knocked, JSON.stringify(worst)).toBeGreaterThan(0);
       expect(worst.held, JSON.stringify(worst)).toBeGreaterThan(0);
       expect(worst.order).toEqual(amounts);
-      // The lean's overshoot brings the ring within 0.06px of the next card by design, and WebKit's rounding moves that
-      // by a hundredth of a pixel. The bug this guards against overlapped by several pixels.
+      // The lean's overshoot brings the ring within 0.06px of the next card by design, and WebKit's rounding can push
+      // it just past that, so the check allows under a tenth of a pixel, less than one device pixel. Faces that overlap
+      // at all score -1, so this can't hide the bug, which overlapped by several pixels.
       expect(worst.clear, JSON.stringify(worst)).toBeGreaterThan(-0.1);
     });
   }
