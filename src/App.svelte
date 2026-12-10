@@ -888,7 +888,8 @@
       flex-direction: column;
       height: auto;
       min-height: 0;
-      width: clamp(120px, 20vw, 220px);
+      /* Wide enough for the order toggle's two labels at the reader's text size (3.7rem each, the widest browser text, plus its padding and border). */
+      width: max(clamp(120px, 20vw, 220px), calc(7.4rem + 10px));
     }
 
     .deck {
