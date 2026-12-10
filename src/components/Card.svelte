@@ -6,7 +6,7 @@
   import { ms } from "../lib/motion.js";
 
   let { card, target, pending = false, reveal = false, verdict = null, order = 0, ghost = false,
-    knock = null, knockDelay = 0, dim = false } = $props();
+    knock = null, knockDelay = 0, dim = false, still = false } = $props();
 
   const others = $derived(COLORS.filter((c) => c !== target));
 </script>
@@ -20,6 +20,7 @@
   class:bad={verdict === "bad"}
   class:knocked={knock !== null}
   class:dim
+  class:still
   style:--order={order}
   style:--knock={knock}
   style:--knock-delay="{ms(knockDelay)}ms"
@@ -103,12 +104,18 @@
   }
 
   /* Shrinking before the shake starts keeps the shake, the lean and the wider ring clear of the next card on a phone,
-     where cards sit only 8px apart. It stays shrunk in the sorted line too, which can shake if sorted early. */
+     where cards sit only 8px apart. It stays shrunk in the sorted line too. */
   .bad {
     outline-color: var(--bad);
     outline-width: 4px;
     scale: 0.88;
     animation: shake 480ms calc(var(--order) * 90ms + 300ms) both;
+  }
+
+  /* Once the order is toggled, the cards that move would shake again from the start, and the lean now comes 120ms
+     after the tap: the two would add up and push the ring over the next card. So the reveal's shake ends there. */
+  .still {
+    animation: none;
   }
 
   /* Knocked out of line, leaning the way it should have gone. */
