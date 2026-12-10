@@ -390,6 +390,7 @@
             knock={knock(i)}
             knockDelay={knockDelay(i)}
             dim={game.sorted && !game.badIds.has(item.card.id)}
+            still={toggled}
           />
           {#if clashes[i]}
             <span class="clash" style:animation-delay="{ms(i * 90 + 500)}ms" aria-hidden="true">
