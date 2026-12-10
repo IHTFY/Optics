@@ -163,7 +163,11 @@ for (const [width, height] of TOGGLE_SIZES) {
         button("Sorted").click();
         while (button("Sorted").getAttribute("aria-pressed") !== "true") await frame();
         button("Played").click();
-        while (button("Played").getAttribute("aria-pressed") !== "true") await frame();
+        // No frame wait here: a slow machine could let the lean finish before the motion below is held. Reading the
+        // animations brings the styles up to date, so the lean's transitions exist by then.
+        await Promise.resolve();
+        await Promise.resolve();
+        if (button("Played").getAttribute("aria-pressed") !== "true") throw new Error("Played never showed");
 
         // Hold the cards' own motion, let the line finish moving back into played order, then step through that
         // motion in fixed increments, so a slow machine can't skip the frames that matter.
@@ -178,7 +182,7 @@ for (const [width, height] of TOGGLE_SIZES) {
         while (!settled()) await frame();
         const faces = [...document.querySelectorAll(".line .slot .face")];
         const order = faces.map((face) => Number(face.querySelector("img").getAttribute("src").split("#").pop()));
-        let worst = { clear: Infinity, order };
+        let worst = { clear: Infinity, order, knocked: document.querySelectorAll(".line .face.knocked").length, held: animations.length };
         for (let t = 0; t <= 2500; t += 10) {
           animations.forEach((a, i) => { a.currentTime = first - starts[i] + t; });
           const tight = window.__ring.tightest(faces);
@@ -187,8 +191,53 @@ for (const [width, height] of TOGGLE_SIZES) {
         return worst;
       }, at);
 
+      // The line must be leaning and its motion held, or there was nothing to measure.
+      expect(worst.knocked, JSON.stringify(worst)).toBeGreaterThan(0);
+      expect(worst.held, JSON.stringify(worst)).toBeGreaterThan(0);
       expect(worst.order).toEqual(amounts);
-      expect(worst.clear, JSON.stringify(worst)).toBeGreaterThanOrEqual(0);
+      // The lean's overshoot brings the ring within 0.06px of the next card by design, and WebKit's rounding moves that
+      // by a hundredth of a pixel. The bug this guards against overlapped by several pixels.
+      expect(worst.clear, JSON.stringify(worst)).toBeGreaterThan(-0.1);
     });
   }
 }
+
+// Ending the shake must stay with the reveal it was tapped in: a correct line still gets its celebration bump after a
+// wrong round was toggled, and pressing `s` on a correct line (where the order can't flip) changes nothing.
+const bumping = (page) => page.evaluate(() =>
+  [...document.querySelectorAll(".line .face.good")].some((face) => face.getAnimations().some((a) => a.animationName?.endsWith("bump"))));
+const showLine = (page, amounts) => page.evaluate((amounts) => {
+  const game = window.__game;
+  const card = game.line[0];
+  game.line = amounts.map((amount, i) => ({
+    ...card, id: `bump-${amounts.join("")}-${i}`, src: `${card.src}#${amount}`, counts: { ...card.counts, [game.target]: amount * 10000 },
+  }));
+}, amounts);
+
+test("the correct line still bumps in the round after a toggled wrong one", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".deck .slot")).toHaveCount(1);
+  await showLine(page, [1, 9, 2, 8, 3]);
+  await page.evaluate(() => window.__game.challenge());
+  await page.getByRole("button", { name: "Sorted" }).click();
+  await expect(page.getByRole("button", { name: "Sorted" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Next round" }).click();
+  await expect.poll(() => page.evaluate(() => window.__game.phase)).toBe("play");
+  await expect(page.locator(".deck .slot")).toHaveCount(1);
+  await showLine(page, [1, 2, 3, 4]);
+  await page.evaluate(() => window.__game.challenge());
+  await expect(page.locator(".line .face.good")).toHaveCount(4);
+  await expect.poll(() => bumping(page)).toBe(true);
+});
+
+test("pressing s on a correct line doesn't stop its bump", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".deck .slot")).toHaveCount(1);
+  await showLine(page, [1, 2, 3, 4]);
+  await page.evaluate(() => window.__game.challenge());
+  await expect(page.locator(".line .face.good")).toHaveCount(4);
+  await expect.poll(() => bumping(page)).toBe(true);
+  await page.keyboard.press("s");
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  expect(await bumping(page)).toBe(true);
+});

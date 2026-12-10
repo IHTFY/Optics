@@ -104,7 +104,7 @@
   }
 
   /* Shrinking before the shake starts keeps the shake, the lean and the wider ring clear of the next card on a phone,
-     where cards sit only 8px apart. It stays shrunk in the sorted line too, which can shake if sorted early. */
+     where cards sit only 8px apart. It stays shrunk in the sorted line too. */
   .bad {
     outline-color: var(--bad);
     outline-width: 4px;

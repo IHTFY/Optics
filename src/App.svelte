@@ -86,8 +86,9 @@
 
   function toggleSorted() {
     if (collecting) return;
-    toggled = true;
+    const before = game.sorted;
     game.toggleSorted();
+    if (game.sorted !== before) toggled = true;
   }
 
   /** Target amounts of the line in played order. */
@@ -133,9 +134,11 @@
 
   // After a challenge, bring the first misplaced card into view.
   $effect(() => {
-    if (!game.result || game.result.correct) return;
+    const result = game.result;
+    // Every new result starts untouched, correct or not, so a toggle never carries into the next round.
     toggled = false;
-    const first = Math.min(...game.result.bad);
+    if (!result || result.correct) return;
+    const first = Math.min(...result.bad);
     tick().then(() => {
       lineEl.children[first]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
     });
