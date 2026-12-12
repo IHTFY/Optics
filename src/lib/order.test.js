@@ -50,11 +50,11 @@ describe("checkLine", () => {
   it("flags both cards of each out-of-order pair", () => {
     const { correct, bad } = checkLine([10 * T, 50 * T, 20 * T, 30 * T]);
     expect(correct).toBe(false);
-    expect([...bad].sort()).toEqual([1, 2]);
+    expect([...bad].sort((a, b) => a - b)).toEqual([1, 2]);
   });
 
   it("flags a descending line entirely", () => {
-    expect([...checkLine([3 * T, 2 * T, 1 * T]).bad].sort()).toEqual([0, 1, 2]);
+    expect([...checkLine([3 * T, 2 * T, 1 * T]).bad].sort((a, b) => a - b)).toEqual([0, 1, 2]);
   });
 });
 
