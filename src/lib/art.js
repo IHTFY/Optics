@@ -65,6 +65,16 @@ export function makePalette(rng) {
 }
 
 function buildPalette(rng, colors, weight) {
+  // The inks left after avoiding some, listed most important first. A small
+  // palette can't always avoid them all, so the last ones are allowed again.
+  const poolWithout = (avoid) => {
+    const avoidList = Array.isArray(avoid) ? avoid : [avoid];
+    for (let n = avoidList.length; n > 0; n--) {
+      const pool = colors.filter((c) => !avoidList.slice(0, n).includes(c));
+      if (pool.length) return pool;
+    }
+    return colors;
+  };
   const pal = {
     colors,
     weight,
@@ -77,16 +87,11 @@ function buildPalette(rng, colors, weight) {
     },
     /** Weighted random ink, optionally avoiding some. */
     pick(avoid = []) {
-      const avoidList = Array.isArray(avoid) ? avoid : [avoid];
-      const pool = colors.filter((c) => !avoidList.includes(c));
-      if (!pool.length) return rng.pick(colors);
-      return pickWeighted(rng, pool.map((c) => [c, weight[c]]));
+      return pickWeighted(rng, poolWithout(avoid).map((c) => [c, weight[c]]));
     },
     /** Uniform random color, avoiding some. */
     any(avoid = []) {
-      const avoidList = Array.isArray(avoid) ? avoid : [avoid];
-      const pool = colors.filter((c) => !avoidList.includes(c));
-      return rng.pick(pool.length ? pool : colors);
+      return rng.pick(poolWithout(avoid));
     },
     /** A repeating sequence of n distinct inks with relative widths. */
     seq(n) {
@@ -275,7 +280,9 @@ function rings(ctx, rng, w, h, pal) {
   const circle = rng.chance(0.8);
   const sides = rng.pick([4, 6, 3]);
   const rot = rng.range(0, TAU);
-  let r = far + rng.range(0, period);
+  // A polygon's sides are nearer its center than its corners are.
+  const reach = circle ? far : far / Math.cos(Math.PI / sides);
+  let r = reach + rng.range(0, period);
   let i = 0;
   while (r > 0) {
     const b = bands[i++ % bands.length];
@@ -447,7 +454,7 @@ function tiles(ctx, rng, w, h, pal) {
     rng.pick([1, 1, 2, 3])
   );
   const scheme = rng.pick(["random", "random", "pair", "checker"]);
-  const gap = rng.chance(0.25) ? rng.range(MIN, Math.max(MIN, s * 0.08)) : 0;
+  const gap = pal.colors.length > 2 && rng.chance(0.25) ? rng.range(MIN, Math.max(MIN, s * 0.08)) : 0;
   const line = pal.any();
   if (gap) pal = pal.without(line); // keeps the grid lines visible
   const ca = pal.pick();
@@ -470,7 +477,7 @@ function tiles(ctx, rng, w, h, pal) {
       } else {
         // Checkered ground, one motif color.
         a = (r + c) % 2 ? ca : cb2;
-        b = cc;
+        b = cc === a ? ca : cc; // two-color palettes swap ground and motif
       }
       fillWith(ctx, a);
       ctx.fillRect(x, y, s + 1, s + 1);
@@ -611,7 +618,7 @@ function triangles(ctx, rng, w, h, pal) {
 }
 
 function mondrian(ctx, rng, w, h, pal) {
-  const lw = rng.chance(0.6) ? rng.range(MIN + 1, 16) : 0;
+  const lw = pal.colors.length > 2 && rng.chance(0.6) ? rng.range(MIN + 1, 16) : 0;
   const line = pal.any();
   if (lw) pal = pal.without(line); // keeps the lines between cells visible
   const depth = rng.int(2, 6);
@@ -638,7 +645,7 @@ function mondrian(ctx, rng, w, h, pal) {
   const recent = [];
   for (const [x, y, rw, rh] of rects) {
     // Avoid repeating the last two colors so neighbors rarely merge.
-    const c = pal.pick(recent.slice(-2));
+    const c = pal.pick(recent.slice(-2).reverse());
     recent.push(c);
     fillWith(ctx, c);
     ctx.fillRect(x, y, rw + 1, rh + 1);
@@ -714,7 +721,7 @@ function venn(ctx, rng, w, h, pal) {
     const c = i < cycle.length ? cycle[i] : pal.pick(base);
     solid(ctx, c, 0);
     if (rng.chance(0.3)) {
-      ctx.strokeStyle = inkCss(pal.any([base, c]));
+      ctx.strokeStyle = inkCss(pal.any([c, base]));
       ctx.lineWidth = rng.range(MIN + 1, 14);
       ctx.stroke();
     }
@@ -1006,8 +1013,8 @@ function hero(ctx, rng, w, h, pal) {
   const plain = base && !patterned;
   const outline = plain || patterned || rng.chance(0.55) ? rng.range(MIN + 2, 18) : 0;
   const outlineInk = pal.any(base);
-  const avoid = (prev) => [base, prev, outline ? outlineInk : null].filter(Boolean);
-  const inside = pal.without(base).without(outlineInk); // keeps the outline visible around a pattern
+  const avoid = (prev) => [outline ? outlineInk : null, base, prev].filter(Boolean);
+  const inside = pal.without(outlineInk).without(base); // keeps the outline visible around a pattern
   const rot = kind === "triangle" && rng.chance(0.3) ? Math.PI / 2 : undefined;
   let prev = null;
   for (const [x, y, r] of spots) {

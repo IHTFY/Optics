@@ -145,18 +145,24 @@ test("every card pattern draws several colors", async ({ page }) => {
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     return PATTERNS.map(([pattern]) => {
       const draws = [];
+      let unpainted = 0;
       for (let s = 1; s <= 40; s++) {
         ctx.clearRect(0, 0, W, H);
         const rng = createRng(s * 7907 + 3);
         pattern(ctx, rng, W, H, makePalette(rng));
-        const { counts } = classify(ctx.getImageData(0, 0, W, H).data);
+        const { data } = ctx.getImageData(0, 0, W, H);
+        let clear = 0;
+        for (let i = 3; i < data.length; i += 4) if (data[i] < 128) clear++;
+        unpainted = Math.max(unpainted, clear / (W * H));
+        const { counts } = classify(data);
         draws.push(COLORS.map((c) => counts[c] / (W * H)));
       }
-      return { name: pattern.name, draws };
+      return { name: pattern.name, draws, unpainted };
     });
   });
 
-  for (const { name, draws } of results) {
+  for (const { name, draws, unpainted } of results) {
+    expect.soft(unpainted, `${name} covers the card`).toBeLessThan(0.001);
     const several = draws.filter((shares) => shares.filter((v) => v >= 0.01).length >= 2).length;
     expect(several / draws.length, name).toBeGreaterThanOrEqual(0.9);
     for (const shares of draws) expect(Math.max(...shares), name).toBeLessThan(0.98);
