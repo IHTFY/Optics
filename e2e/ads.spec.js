@@ -562,6 +562,37 @@ for (const backFirst of [false, true]) {
   });
 }
 
+test("a leftover #google_vignette mark is dropped, so the next ad's close stays on this page", async ({ page }) => {
+  await withBreaks(page);
+  await page.setViewportSize({ width: 390, height: 750 });
+  await page.goto("/#google_vignette");
+  await expect(page.locator(".deck .slot")).toHaveCount(1);
+  await expect(page).not.toHaveURL(/#/);
+  await page.evaluate(HELPERS);
+  await page.evaluate(() => {
+    window.__sameDoc = true;
+    window.__reveal();
+  });
+  await expect.poll(() => page.evaluate(() => window.__prepared?.length)).toBe(1);
+  await page.locator(".primary").click();
+  await expect(page.locator(".challenge")).toBeVisible();
+
+  await breakDue(page);
+  await page.evaluate(() => window.__reveal());
+  await page.locator(".primary").click();
+  expect(await breakCall(page, "start")).toBe(true);
+  await page.evaluate(() => window.__break.vignette());
+  await expect(page).toHaveURL(/#google_vignette$/);
+  await page.evaluate(() => window.__break.closeVignette(false));
+
+  await expect(page.locator(".challenge")).toBeVisible();
+  await expect(page).not.toHaveURL(/#/);
+  expect(await page.evaluate(() => ({ phase: window.__game.phase, sameDoc: window.__sameDoc }))).toEqual({
+    phase: "play",
+    sameDoc: true,
+  });
+});
+
 test("leaving the reveal before or during a full-screen ad starts no extra round", async ({ page }) => {
   await openForBreaks(page);
   await page.evaluate(() => window.__reveal());
