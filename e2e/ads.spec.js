@@ -401,3 +401,235 @@ test("a bottom safe area deeper than the box's padding counts against the room f
   expect(pad).toBe("34px");
   expect(app).toBeGreaterThanOrEqual(450);
 });
+
+/** Stand-in loader with full-screen break support; `__break` holds the active break. */
+const withBreaks = (page) =>
+  page.route(LOADER, (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `(() => {
+        const isBuyer = () => Boolean(localStorage.getItem("ihtfy-ad-free"));
+        const hideForBuyer = () => {
+          if (!isBuyer() || window.__hiding) return;
+          window.__hiding = true;
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync("aside:has([data-ad-slot]) { display: none !important; }");
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+        };
+        hideForBuyer();
+        window.ihtfyAds = {
+          adFree: async () => isBuyer(),
+          show(box, key) {
+            hideForBuyer();
+            if (isBuyer()) return;
+            (window.__shown ??= []).push(key);
+          },
+          prepareBreaks(options) {
+            if (isBuyer()) return;
+            (window.__prepared ??= []).push(options);
+          },
+          breakReady: () => Boolean(window.__prepared?.length) && !window.__active && Boolean(window.__ready),
+          adBreak(options) {
+            window.__ready = false;
+            window.__asked = (window.__asked ?? 0) + 1;
+            window.__lastBreak = { type: options.type, name: options.name };
+            if (isBuyer()) {
+              window.__blockedBuyer = (window.__blockedBuyer ?? 0) + 1;
+              return Promise.resolve(false);
+            }
+            window.__active = true;
+            window.__adStarted = (window.__adStarted ?? 0) + 1;
+            return new Promise((resolve) => {
+              let done = false;
+              const finish = (showed) => {
+                if (done) return;
+                done = true;
+                window.__active = false;
+                resolve(showed);
+              };
+              window.__break = {
+                start() {
+                  if (options.beforeAd() === false) {
+                    finish(false);
+                    return false;
+                  }
+                  return true;
+                },
+                end() {
+                  options.afterAd();
+                  finish(true);
+                },
+                none: () => finish(false),
+                // A real full-screen ad adds #google_vignette to the address as it shows, and
+                // steps Back off it with history.back() when it closes. That Back can land
+                // before or after the ad says it ended.
+                vignette() {
+                  location.hash = "google_vignette";
+                },
+                async closeVignette(backFirst) {
+                  const landed = new Promise((done) => addEventListener("popstate", done, { once: true }));
+                  history.back();
+                  if (backFirst) await landed;
+                  options.afterAd();
+                  finish(true);
+                  await landed;
+                },
+              };
+            });
+          },
+        };
+      })();`,
+    }),
+  );
+
+const breakDue = (page) => page.evaluate(() => (window.__ready = true));
+const breakCall = (page, step) => page.evaluate((s) => window.__break[s](), step);
+
+async function openForBreaks(page) {
+  await withBreaks(page);
+  await page.setViewportSize({ width: 390, height: 750 });
+  await page.goto("/");
+  await expect(page.locator(".deck .slot")).toHaveCount(1);
+  await page.evaluate(HELPERS);
+}
+
+test("a full-screen ad may come between two rounds, never on top of a results ad", async ({ page }) => {
+  await openForBreaks(page);
+  await page.evaluate(() => window.__reveal());
+  await expect(page.locator(".ad")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__shown?.length)).toBe(1);
+  expect(await page.evaluate(() => window.__prepared)).toEqual([{ sound: false }]);
+
+  // A break that comes due while this screen's own ad is up waits for a later round.
+  await breakDue(page);
+  await page.locator(".primary").click();
+  await expect(page.locator(".challenge")).toBeVisible();
+  expect(await page.evaluate(() => window.__asked)).toBeUndefined();
+
+  await page.evaluate(() => window.__reveal());
+  const next = page.locator(".primary");
+  await expect(next).toBeVisible();
+  await expect(page.locator(".ad")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__shown.length)).toBe(1);
+
+  await next.click();
+  expect(await breakCall(page, "start")).toBe(true);
+  await expect(next).not.toBeFocused();
+  await expect(next).toBeVisible();
+  // Shortcuts do not run behind the ad.
+  await page.keyboard.press("s");
+  expect(await page.evaluate(() => window.__game.sorted)).toBe(false);
+
+  await breakCall(page, "end");
+  await expect(page.locator(".challenge")).toBeVisible();
+  expect(await page.evaluate(() => window.__game.phase)).toBe("play");
+  expect(await page.evaluate(() => window.__asked)).toBe(1);
+  expect(await page.evaluate(() => window.__lastBreak)).toEqual({ type: "next", name: "next-round" });
+});
+
+for (const backFirst of [false, true]) {
+  test(`closing a full-screen ad that marked the address starts the next round (${backFirst ? "Back lands first" : "Back lands last"})`, async ({ page }) => {
+    await openForBreaks(page);
+    await page.evaluate(() => {
+      window.__sameDoc = true;
+      window.__reveal();
+    });
+    await expect.poll(() => page.evaluate(() => window.__prepared?.length)).toBe(1);
+    await page.locator(".primary").click();
+    await expect(page.locator(".challenge")).toBeVisible();
+
+    await breakDue(page);
+    await page.evaluate(() => window.__reveal());
+    await expect(page.locator(".ad")).toHaveCount(0);
+    await page.locator(".primary").click();
+    expect(await breakCall(page, "start")).toBe(true);
+    await page.evaluate(() => window.__break.vignette());
+    await expect(page).toHaveURL(/#google_vignette$/);
+    await expect(page.locator(".primary")).toBeVisible();
+    expect(await page.evaluate(() => window.__game.phase)).toBe("reveal");
+
+    await page.evaluate((first) => window.__break.closeVignette(first), backFirst);
+    await expect(page.locator(".challenge")).toBeVisible();
+    await expect(page.locator(".deck .slot")).toHaveCount(1);
+    await expect(page).not.toHaveURL(/#/);
+    // Settling after the pop never leaves the new round or reloads the page.
+    await page.waitForTimeout(300);
+    await expect(page.locator(".challenge")).toBeVisible();
+    expect(await page.evaluate(() => ({ phase: window.__game.phase, sameDoc: window.__sameDoc }))).toEqual({
+      phase: "play",
+      sameDoc: true,
+    });
+  });
+}
+
+test("leaving the reveal before or during a full-screen ad starts no extra round", async ({ page }) => {
+  await openForBreaks(page);
+  await page.evaluate(() => window.__reveal());
+  await expect.poll(() => page.evaluate(() => window.__prepared?.length)).toBe(1);
+  await page.locator(".primary").click();
+  await expect(page.locator(".challenge")).toBeVisible();
+
+  // Leaving before beforeAd refuses the ad.
+  await breakDue(page);
+  await page.evaluate(() => window.__reveal());
+  await page.locator(".primary").click();
+  await page.evaluate(() => window.__game.newRound());
+  await expect(page.locator(".challenge")).toBeVisible();
+  expect(await breakCall(page, "start")).toBe(false);
+  expect(await page.evaluate(() => window.__game.phase)).toBe("play");
+
+  // Leaving while the ad is up skips starting another round when it ends.
+  await breakDue(page);
+  await page.evaluate(() => window.__reveal());
+  await page.locator(".primary").click();
+  expect(await breakCall(page, "start")).toBe(true);
+  await page.evaluate(() => window.__game.newRound());
+  await expect(page.locator(".challenge")).toBeVisible();
+  const cardId = await page.evaluate(() => window.__game.line[0].id);
+  await breakCall(page, "end");
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => ({ phase: window.__game.phase, cardId: window.__game.line[0].id }))).toEqual({
+    phase: "play",
+    cardId,
+  });
+});
+
+test("a buyer gets no full-screen ad when opening with a token", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ihtfy-ad-free", "x.y"));
+  await openForBreaks(page);
+  await page.evaluate(() => window.__reveal());
+  await expect(page.locator(".ad")).toBeHidden();
+  await breakDue(page);
+  await page.locator(".primary").click();
+  await expect(page.locator(".challenge")).toBeVisible();
+
+  await page.evaluate(() => window.__reveal());
+  await expect(page.locator(".ad")).toBeHidden();
+  await page.locator(".primary").click();
+  await expect(page.locator(".challenge")).toBeVisible();
+  expect(await page.evaluate(() => ({ prepared: window.__prepared, asked: window.__asked, started: window.__adStarted }))).toEqual({
+    prepared: undefined,
+    asked: undefined,
+    started: undefined,
+  });
+});
+
+test("someone who buys ad-free mid-game gets no full-screen ad and moves on to the next round", async ({ page }) => {
+  await openForBreaks(page);
+  await page.evaluate(() => window.__reveal());
+  await expect.poll(() => page.evaluate(() => window.__prepared?.length)).toBe(1);
+  await page.locator(".primary").click();
+  await expect(page.locator(".challenge")).toBeVisible();
+
+  await breakDue(page);
+  await page.evaluate(() => localStorage.setItem("ihtfy-ad-free", "paid.token"));
+  await page.evaluate(() => window.__reveal());
+  await expect(page.locator(".ad")).toHaveCount(0);
+  await page.locator(".primary").click();
+  await expect(page.locator(".challenge")).toBeVisible();
+  await expect(page).not.toHaveURL(/#/);
+  expect(await page.evaluate(() => ({ blocked: window.__blockedBuyer, started: window.__adStarted }))).toEqual({
+    blocked: 1,
+    started: undefined,
+  });
+});
