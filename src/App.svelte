@@ -5,7 +5,7 @@
   import Help from "./components/Help.svelte";
   import Wedge from "./components/Wedge.svelte";
   import OrderToggle from "./components/OrderToggle.svelte";
-  import { AD_SLOT, LANDSCAPE_LAYOUT, SIDE_LAYOUT, adFits, adSizeFor, showAd, showsAd } from "./lib/ads.js";
+  import { AD_SLOT, LANDSCAPE_LAYOUT, SIDE_LAYOUT, adFits, adSizeFor, breakDue, breakThen, isBreaking, showAd, showsAd } from "./lib/ads.js";
   import { Game } from "./lib/game.svelte.js";
   import { outOfOrder } from "./lib/order.js";
   import { backOut } from "svelte/easing";
@@ -42,8 +42,10 @@
   // The box keeps the size it was given for the whole results screen, so a turn of the phone never swaps it for an empty one.
   let adSize = $state(null);
   const adFit = $derived(adSize && adFits(adSize, viewport));
+  // Decided once as each reveal opens: a full-screen ad skips this screen's own box, and a screen with a box gets no break after it.
+  const breakNext = $derived(game.result ? breakDue() : false);
   $effect.pre(() => {
-    adShown = showsAd(game.phase, adShown);
+    adShown = showsAd(game.phase, adShown, breakNext);
     if (!adShown) adSize = null;
     // A window with room for no box gets none; if a turn of the phone makes room during the results, the box comes then.
     else if (game.phase === "reveal") adSize ??= adSizeFor(viewport);
@@ -55,7 +57,7 @@
   });
   let collecting = $state(false);
 
-  async function nextRound() {
+  async function startNextRound() {
     if (collecting || game.phase !== "reveal") return;
     collecting = true;
     try {
@@ -67,6 +69,20 @@
     } finally {
       collecting = false;
     }
+  }
+
+  function nextRound() {
+    if (collecting || game.phase !== "reveal") return;
+    if (!breakNext) return startNextRound();
+    const { result } = game;
+    breakThen({
+      here: () => game.phase === "reveal" && game.result === result && !collecting,
+      pause: () => {
+        // So no key press reaches the button under the ad.
+        document.activeElement?.blur();
+      },
+      go: startNextRound,
+    });
   }
 
   // Appears once the card has landed in the line.
@@ -85,7 +101,7 @@
   const knockDelay = (i) => (toggled ? 120 : i * 90 + 750);
 
   function toggleSorted() {
-    if (collecting) return;
+    if (collecting || isBreaking()) return;
     const before = game.sorted;
     game.toggleSorted();
     if (game.sorted !== before) toggled = true;
@@ -328,7 +344,7 @@
   }
 
   function onKeydown(e) {
-    if (e.target.closest?.("input, textarea, select, dialog, a[href]") || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isBreaking() || e.target.closest?.("input, textarea, select, dialog, a[href]") || e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
     if (game.phase === "play") {
       if (key === "arrowleft") game.step(-1);

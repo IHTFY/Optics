@@ -4,6 +4,8 @@ let added;
 let shown;
 let storage;
 let cookie;
+let events;
+let now;
 
 async function loadAds() {
   vi.resetModules();
@@ -19,6 +21,8 @@ beforeEach(() => {
   storage = {};
   cookie = "";
   shown = [];
+  events = new EventTarget();
+  now = 0;
   // Record script tags instead of fetching them.
   vi.stubGlobal("localStorage", { getItem: (key) => storage[key] ?? null });
   vi.stubGlobal("document", {
@@ -36,7 +40,12 @@ beforeEach(() => {
     head: { appendChild: (el) => added.push(el) },
   });
   vi.stubGlobal("navigator", { onLine: true });
-  vi.stubGlobal("window", { ihtfyAds: { show: (b, key) => shown.push([b, key]) } });
+  vi.stubGlobal("performance", { now: () => now });
+  vi.stubGlobal("window", {
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+    ihtfyAds: { show: (b, key) => shown.push([b, key]) },
+  });
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -59,6 +68,13 @@ describe("showsAd", () => {
     const { showsAd } = await loadAds();
     expect(showsAd("loading", true)).toBe(true);
     expect(showsAd("loading", false)).toBe(false);
+  });
+
+  it("is false on the results screen when a full-screen ad may follow", async () => {
+    const { showsAd } = await loadAds();
+    expect(showsAd("reveal", false, true)).toBe(false);
+    expect(showsAd("reveal", true, true)).toBe(false);
+    expect(showsAd("reveal", false, false)).toBe(true);
   });
 });
 
@@ -316,5 +332,191 @@ describe("loadForBuyer", () => {
     const { loadForBuyer } = await loadAds();
     expect(() => loadForBuyer()).not.toThrow();
     expect(added).toHaveLength(0);
+  });
+});
+
+/** A loader with break support, recording the calls; `ask` holds the last break asked for. */
+function breakLoader({ ready = true } = {}) {
+  const ads = { calls: [], ready, ask: null, finish: null };
+  window.ihtfyAds = {
+    show: (_, key) => ads.calls.push(key),
+    prepareBreaks: (options) => ads.calls.push(options),
+    breakReady: () => ads.ready,
+    adBreak: (options) => {
+      ads.ask = options;
+      return new Promise((resolve) => (ads.finish = resolve));
+    },
+  };
+  return ads;
+}
+
+/** A game that records what a break does to it. */
+const fakeGame = () => {
+  const log = [];
+  return {
+    log,
+    here: () => true,
+    pause: () => log.push("pause"),
+    resume: () => log.push("resume"),
+    go: () => log.push("go"),
+  };
+};
+
+/** A click inside or outside `#app`; true when the game received it. */
+function click({ inApp = true, button = true } = {}) {
+  const event = new Event("click", { cancelable: true });
+  const target = {
+    closest: (selector) => {
+      if (selector === "#app") return inApp ? {} : null;
+      if (selector === "button") return button ? {} : null;
+      return null;
+    },
+  };
+  Object.defineProperty(event, "target", { value: target });
+  let received = true;
+  event.stopPropagation = () => (received = false);
+  events.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(!received);
+  return received;
+}
+
+describe("full-screen ad breaks", () => {
+  it("prepares full-screen ads before the first box is shown, with sound off", async () => {
+    const ads = breakLoader();
+    const { showAd } = await loadAds();
+    showAd(box(), "a");
+    added[0].dispatch("load");
+    await tick();
+    expect(ads.calls).toEqual([{ sound: false }, "a"]);
+  });
+
+  it("does not prepare full-screen ads during a buyer's startup load", async () => {
+    const ads = breakLoader();
+    storage["ihtfy-ad-free"] = "token";
+    const { loadForBuyer } = await loadAds();
+    loadForBuyer();
+    added[0].dispatch("load");
+    await tick();
+    expect(ads.calls).toEqual([]);
+  });
+
+  it("ignores a blocker that answers with an empty loader", async () => {
+    window.ihtfyAds = undefined;
+    const { showAd, breakDue } = await loadAds();
+    showAd(box(), "a");
+    added[0].dispatch("load");
+    await tick();
+    expect(breakDue()).toBe(false);
+  });
+
+  it("starts the next round at once with no loader, an older one, or no ad ready", async () => {
+    const { breakDue, breakThen } = await loadAds();
+    for (const stub of [undefined, { show() {} }, { breakReady: () => false }, { breakReady: () => true }]) {
+      window.ihtfyAds = stub;
+      const g = fakeGame();
+      breakThen(g);
+      expect(g.log).toEqual(["go"]);
+    }
+    window.ihtfyAds = { breakReady: () => false };
+    expect(breakDue()).toBe(false);
+  });
+
+  it("pauses the game, ignores extra calls, then resumes and goes on once", async () => {
+    const ads = breakLoader();
+    const { breakThen, isBreaking } = await loadAds();
+    const g = fakeGame();
+    breakThen(g);
+    breakThen(g);
+    expect(isBreaking()).toBe(true);
+    expect(ads.ask.type).toBe("next");
+    expect(ads.ask.name).toBe("next-round");
+    expect(g.log).toEqual([]);
+    ads.ask.beforeAd();
+    expect(g.log).toEqual(["pause"]);
+    ads.ask.afterAd();
+    ads.finish?.(true);
+    await tick();
+    expect(isBreaking()).toBe(false);
+    expect(g.log).toEqual(["pause", "resume", "go"]);
+  });
+
+  it("goes on without pausing when the break shows no ad (such as a mid-game buyer)", async () => {
+    const ads = breakLoader();
+    const { breakThen, isBreaking } = await loadAds();
+    const g = fakeGame();
+    breakThen(g);
+    ads.finish?.(false);
+    await tick();
+    expect(isBreaking()).toBe(false);
+    expect(g.log).toEqual(["go"]);
+  });
+
+  it("recovers cleanly if adBreak rejects", async () => {
+    const { breakThen, isBreaking } = await loadAds();
+    window.ihtfyAds = {
+      breakReady: () => true,
+      adBreak: () => Promise.reject(new Error("boom")),
+    };
+    const g = fakeGame();
+    breakThen(g);
+    await tick();
+    expect(isBreaking()).toBe(false);
+    expect(g.log).toEqual(["go"]);
+  });
+
+  it("lets clicks outside #app through, and recovers on a later button press if the ad does not cover the game", async () => {
+    const ads = breakLoader();
+    const { breakThen, isBreaking } = await loadAds();
+    const g = fakeGame();
+    now = 5000;
+    breakThen(g);
+    expect(click({ inApp: false })).toBe(true);
+    expect(click()).toBe(false);
+    ads.ask.beforeAd();
+    now = 6900;
+    expect(click()).toBe(false);
+    now = 7000;
+    click({ button: false });
+    expect(isBreaking()).toBe(true);
+    expect(g.log).toEqual(["pause"]);
+    expect(click({ button: true })).toBe(true);
+    expect(isBreaking()).toBe(false);
+    expect(g.log).toEqual(["pause", "resume"]);
+    ads.ask.afterAd();
+    ads.finish?.(true);
+    await tick();
+    expect(g.log).toEqual(["pause", "resume"]);
+    ads.ready = false;
+    breakThen(g);
+    expect(g.log).toEqual(["pause", "resume", "go"]);
+  });
+
+  it("refuses the ad when the player left before it started", async () => {
+    const ads = breakLoader();
+    const { breakThen, isBreaking } = await loadAds();
+    const g = { ...fakeGame(), here: () => false };
+    breakThen(g);
+    expect(click()).toBe(true);
+    expect(ads.ask.beforeAd()).toBe(false);
+    ads.finish?.(false);
+    await tick();
+    expect(isBreaking()).toBe(false);
+    expect(g.log).toEqual([]);
+    expect(click()).toBe(true);
+  });
+
+  it("resumes without starting a new round if the player left while the ad was showing", async () => {
+    const ads = breakLoader();
+    const { breakThen, isBreaking } = await loadAds();
+    let onScreen = true;
+    const g = { ...fakeGame(), here: () => onScreen };
+    breakThen(g);
+    ads.ask.beforeAd();
+    onScreen = false;
+    ads.ask.afterAd();
+    ads.finish?.(true);
+    await tick();
+    expect(isBreaking()).toBe(false);
+    expect(g.log).toEqual(["pause", "resume"]);
   });
 });
