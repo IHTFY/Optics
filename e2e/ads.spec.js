@@ -664,3 +664,131 @@ test("someone who buys ad-free mid-game gets no full-screen ad and moves on to t
     started: undefined,
   });
 });
+
+test("keyboard Tab, Enter, Space, and shortcuts after 2 s during a live ad break never focus or activate game buttons", async ({ page, browserName }) => {
+  await openForBreaks(page);
+  await page.evaluate(() => window.__reveal());
+  await expect.poll(() => page.evaluate(() => window.__prepared?.length)).toBe(1);
+  await page.locator(".primary").click();
+  await expect(page.locator(".challenge")).toBeVisible();
+
+  await breakDue(page);
+  await page.evaluate(() => window.__reveal());
+  await page.locator(".primary").click();
+  expect(await breakCall(page, "start")).toBe(true);
+
+  // Wait past AD_COVERS_MS (2000 ms) while the full-screen ad is still live.
+  await page.waitForTimeout(2100);
+
+  // Tabbing forward and backward must never focus any control inside #app, and Enter/Space must not activate buttons.
+  for (const key of ["Tab", "Tab", "Tab", "Tab", "Tab", "Shift+Tab"]) {
+    await page.keyboard.press(key);
+    expect(await page.evaluate(() => Boolean(document.activeElement?.closest("#app")))).toBe(false);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    expect(await page.evaluate(() => ({ phase: window.__game.phase, sorted: window.__game.sorted }))).toEqual({
+      phase: "reveal",
+      sorted: false,
+    });
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  }
+
+  // Even a direct keyboard click (detail === 0) on game buttons must not disarm the break or run them.
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll('#app button[aria-label="How to play"], #app .toggle button, #app .primary')) {
+      el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
+    }
+  });
+  expect(await page.evaluate(() => ({ phase: window.__game.phase, sorted: window.__game.sorted }))).toEqual({
+    phase: "reveal",
+    sorted: false,
+  });
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+
+  // App keyboard shortcuts are still blocked, proving isBreaking() was not disarmed.
+  await page.keyboard.press("s");
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(() => ({ phase: window.__game.phase, sorted: window.__game.sorted }))).toEqual({
+    phase: "reveal",
+    sorted: false,
+  });
+
+  // An ad overlay button outside #app can still receive focus and keyboard activation.
+  await page.evaluate(() => {
+    const close = document.createElement("button");
+    close.id = "ad-close";
+    close.textContent = "Close ad";
+    close.addEventListener("click", () => (window.__adClosed = (window.__adClosed ?? 0) + 1));
+    document.body.appendChild(close);
+  });
+  if (browserName === "chromium") {
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#ad-close")).toBeFocused();
+  } else {
+    await page.locator("#ad-close").focus();
+  }
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(() => window.__adClosed)).toBe(1);
+  await page.evaluate(() => document.getElementById("ad-close")?.remove());
+
+  // Normal ad completion still starts the next round and restores #app tab order.
+  await breakCall(page, "end");
+  await expect(page.locator(".challenge")).toBeVisible();
+  expect(await page.evaluate(() => window.__game.phase)).toBe("play");
+  expect(await page.evaluate(() => document.querySelectorAll('#app [tabindex="-1"]').length)).toBe(0);
+});
+
+test("a real pointer press on Sorted after 2 s still recovers if an ad blocker hides the ad", async ({ page, hasTouch }) => {
+  const press = (locator) => (hasTouch ? locator.tap() : locator.click());
+
+  await openForBreaks(page);
+  await page.evaluate(() => window.__reveal());
+  await expect.poll(() => page.evaluate(() => window.__prepared?.length)).toBe(1);
+  await press(page.locator(".primary"));
+  await expect(page.locator(".challenge")).toBeVisible();
+
+  await breakDue(page);
+  await page.evaluate(() => window.__reveal());
+  await press(page.locator(".primary"));
+  expect(await breakCall(page, "start")).toBe(true);
+
+  // Before AD_COVERS_MS (2000 ms), a pointer press inside #app is still swallowed.
+  await press(page.locator(".toggle button", { hasText: "Sorted" }));
+  expect(await page.evaluate(() => window.__game.sorted)).toBe(false);
+
+  // After AD_COVERS_MS, a real pointer press on a button recovers and runs that button.
+  await page.waitForTimeout(2100);
+  await press(page.locator(".toggle button", { hasText: "Sorted" }));
+  await expect.poll(() => page.evaluate(() => window.__game.sorted)).toBe(true);
+  expect(await page.evaluate(() => document.querySelectorAll('#app [tabindex="-1"]').length)).toBe(0);
+
+  // Keyboard shortcuts work again once recovered.
+  await page.keyboard.press("s");
+  expect(await page.evaluate(() => window.__game.sorted)).toBe(false);
+
+  // Advancing via Next round works cleanly after recovery.
+  await press(page.locator(".primary"));
+  await expect(page.locator(".challenge")).toBeVisible();
+  expect(await page.evaluate(() => window.__game.phase)).toBe("play");
+});
+
+test("a real pointer press on Next round after 2 s recovers and starts the next round if an ad blocker hides the ad", async ({ page, hasTouch }) => {
+  const press = (locator) => (hasTouch ? locator.tap() : locator.click());
+
+  await openForBreaks(page);
+  await page.evaluate(() => window.__reveal());
+  await expect.poll(() => page.evaluate(() => window.__prepared?.length)).toBe(1);
+  await press(page.locator(".primary"));
+  await expect(page.locator(".challenge")).toBeVisible();
+
+  await breakDue(page);
+  await page.evaluate(() => window.__reveal());
+  await press(page.locator(".primary"));
+  expect(await breakCall(page, "start")).toBe(true);
+
+  await page.waitForTimeout(2100);
+  await press(page.locator(".primary"));
+  await expect(page.locator(".challenge")).toBeVisible();
+  expect(await page.evaluate(() => window.__game.phase)).toBe("play");
+  expect(await page.evaluate(() => document.querySelectorAll('#app [tabindex="-1"]').length)).toBe(0);
+});

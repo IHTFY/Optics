@@ -77,10 +77,6 @@
     const { result } = game;
     breakThen({
       here: () => game.phase === "reveal" && game.result === result && !collecting,
-      pause: () => {
-        // So no key press reaches the button under the ad.
-        document.activeElement?.blur();
-      },
       go: startNextRound,
     });
   }

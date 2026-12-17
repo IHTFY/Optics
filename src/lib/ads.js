@@ -127,7 +127,7 @@ export function showAd(box, key) {
 export const breakDue = () => window.ihtfyAds?.breakReady?.() ?? false;
 
 // An ad blocker can hide the ad once it has started, leaving the game in view and waiting.
-// A press of a game button this long after the start shows that.
+// A pointer press of a game button this long after the start shows that.
 const AD_COVERS_MS = 2000;
 let onBreak = false;
 
@@ -138,7 +138,8 @@ export const isBreaking = () => onBreak;
  * Shows a full-screen ad, if one is ready, and then calls `go`; with none it calls it at once.
  * `pause` runs as the ad starts and `resume` as it ends. If the player has left by then
  * (`here` is false), the ad is refused, or `go` is skipped. Until the ad covers the game, the
- * game takes no clicks. If it turns out not to cover it, the next button pressed ends the wait
+ * game takes no clicks, and keyboard focus and presses never reach `#app` while the break is
+ * live. If it turns out not to cover the game, the next pointer press on a button ends the wait
  * and does its own work instead of `go`.
  */
 export function breakThen({ here, pause, resume, go }) {
@@ -147,11 +148,21 @@ export function breakThen({ here, pause, resume, go }) {
   onBreak = true;
   let over = false;
   let started;
+  const untabbed = [];
+  const blurApp = () => {
+    if (document.activeElement?.closest?.("#app")) document.activeElement.blur();
+  };
   const end = (moveOn = true) => {
     if (over) return;
     over = true;
     onBreak = false;
     window.removeEventListener("click", onClick, { capture: true });
+    window.removeEventListener("focusin", onFocusIn, { capture: true });
+    for (const [el, prev] of untabbed) {
+      if (prev === null) el.removeAttribute("tabindex");
+      else el.setAttribute("tabindex", prev);
+    }
+    untabbed.length = 0;
     if (started !== undefined) resume?.();
     if (moveOn && here()) go();
   };
@@ -160,19 +171,42 @@ export function breakThen({ here, pause, resume, go }) {
     if (!target?.closest?.("#app")) return;
     // The player left this screen while Google was answering: no ad will start.
     if (started === undefined && !here()) return;
-    if (started === undefined || performance.now() - started < AD_COVERS_MS) {
+    // Only a real pointer click (`detail > 0`) proves no full-screen ad covers the game;
+    // keyboard activation (`detail === 0`) passes straight through an overlay to `#app`.
+    if (started === undefined || performance.now() - started < AD_COVERS_MS || !(event.detail > 0)) {
       event.stopPropagation();
       event.preventDefault();
     } else if (target.closest("button")) end(false);
   };
+  const onFocusIn = (event) => {
+    const target = event.target;
+    if (!target?.closest?.("#app")) return;
+    if (started === undefined && !here()) return;
+    target.blur?.();
+  };
   window.addEventListener("click", onClick, { capture: true });
+  window.addEventListener("focusin", onFocusIn, { capture: true });
+  if (here()) blurApp();
   window.ihtfyAds
     .adBreak({
       type: "next",
       name: "next-round",
       beforeAd() {
-        if (!here()) return false;
+        if (over || !here()) return false;
         started = performance.now();
+        blurApp();
+        const app = document.getElementById?.("app");
+        if (app) {
+          for (const el of app.querySelectorAll("*")) {
+            const prev = el.getAttribute("tabindex");
+            if (prev === "-1") continue;
+            // Include scrollable containers too: Chromium puts overflowing elements in Tab order.
+            if (el.tabIndex >= 0 || (prev === null && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight))) {
+              untabbed.push([el, prev]);
+              el.setAttribute("tabindex", "-1");
+            }
+          }
+        }
         pause?.();
       },
       afterAd: () => end(),
