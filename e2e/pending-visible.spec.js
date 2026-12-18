@@ -4,6 +4,12 @@ const slots = (page) => page.locator(".line .slot");
 const pending = (page) => page.locator(".line .slot.is-pending");
 
 async function placeCards(page, count) {
+  // The same cards every run: a random streak of look-alike cards empties the deck queue.
+  await page.addInitScript(() => {
+    let seed = 0;
+    crypto.getRandomValues = (array) => { array[0] = ++seed; return array; };
+    Math.random = () => 0;
+  });
   await page.goto("/");
   for (let placed = 1; placed <= count; placed++) {
     await expect(page.locator(".deck .slot")).toHaveCount(1);
@@ -14,6 +20,7 @@ async function placeCards(page, count) {
     await page.waitForFunction((n) => window.__game.line.length === n, placed + 1);
   }
   await expect(page.locator(".deck .slot")).toHaveCount(1);
+  await page.waitForFunction(() => window.__game.pending);
   await page.keyboard.press("ArrowRight");
   await expect(pending(page)).toHaveCount(1);
 }
