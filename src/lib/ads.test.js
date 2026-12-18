@@ -363,7 +363,7 @@ const fakeGame = () => {
 };
 
 /** A click inside or outside `#app`; true when the game received it. */
-function click({ inApp = true, button = true } = {}) {
+function click({ inApp = true, button = true, detail = 1 } = {}) {
   const event = new Event("click", { cancelable: true });
   const target = {
     closest: (selector) => {
@@ -373,11 +373,47 @@ function click({ inApp = true, button = true } = {}) {
     },
   };
   Object.defineProperty(event, "target", { value: target });
+  Object.defineProperty(event, "detail", { value: detail });
   let received = true;
   event.stopPropagation = () => (received = false);
   events.dispatchEvent(event);
   expect(event.defaultPrevented).toBe(!received);
   return received;
+}
+
+/** A focusin inside or outside `#app`; true when the break blurred it. */
+function focusIn({ inApp = true } = {}) {
+  const event = new Event("focusin");
+  let blurred = false;
+  const target = {
+    closest: (selector) => (selector === "#app" && inApp ? {} : null),
+    blur: () => (blurred = true),
+  };
+  Object.defineProperty(event, "target", { value: target });
+  events.dispatchEvent(event);
+  return blurred;
+}
+
+/** Minimal fake DOM element for tabindex save/restore tests. */
+function fakeControl(tabindex = null, { tabIndex, scrollable = false } = {}) {
+  let attr = tabindex;
+  return {
+    get tabIndex() {
+      if (attr !== null) return Number(attr);
+      return tabIndex ?? 0;
+    },
+    scrollWidth: scrollable ? 400 : 100,
+    clientWidth: 100,
+    scrollHeight: 100,
+    clientHeight: 100,
+    getAttribute: (name) => (name === "tabindex" ? attr : null),
+    setAttribute: (name, value) => {
+      if (name === "tabindex") attr = String(value);
+    },
+    removeAttribute: (name) => {
+      if (name === "tabindex") attr = null;
+    },
+  };
 }
 
 describe("full-screen ad breaks", () => {
@@ -491,12 +527,72 @@ describe("full-screen ad breaks", () => {
     expect(g.log).toEqual(["pause", "resume", "go"]);
   });
 
+  it("blocks keyboard clicks inside #app even after 2 s without ending the break, while keeping pointer recovery", async () => {
+    const ads = breakLoader();
+    const { breakThen, isBreaking } = await loadAds();
+    const g = fakeGame();
+    now = 5000;
+    breakThen(g);
+    ads.ask.beforeAd();
+    now = 8000;
+
+    // Keyboard activation (detail === 0) on a button or link in #app must stay blocked.
+    expect(click({ inApp: true, button: true, detail: 0 })).toBe(false);
+    expect(click({ inApp: true, button: false, detail: 0 })).toBe(false);
+    expect(isBreaking()).toBe(true);
+    expect(g.log).toEqual(["pause"]);
+
+    // Keyboard activation outside #app (such as the ad's own Close button) still goes through.
+    expect(click({ inApp: false, button: true, detail: 0 })).toBe(true);
+    expect(isBreaking()).toBe(true);
+
+    // A real pointer click (detail > 0) on a button inside #app still recovers.
+    expect(click({ inApp: true, button: true, detail: 1 })).toBe(true);
+    expect(isBreaking()).toBe(false);
+    expect(g.log).toEqual(["pause", "resume"]);
+  });
+
+  it("blurs focus inside #app and removes #app controls from tab order until the break ends", async () => {
+    const ads = breakLoader();
+    const { breakThen } = await loadAds();
+    let activeBlurred = false;
+    const controls = [
+      fakeControl(null),
+      fakeControl("0"),
+      fakeControl("-1"),
+      fakeControl(null, { tabIndex: -1, scrollable: true }),
+      fakeControl(null, { tabIndex: -1, scrollable: false }),
+    ];
+    document.activeElement = {
+      closest: (selector) => (selector === "#app" ? {} : null),
+      blur: () => (activeBlurred = true),
+    };
+    document.getElementById = (id) => (id === "app" ? { querySelectorAll: () => controls } : null);
+
+    const g = fakeGame();
+    breakThen(g);
+    expect(activeBlurred).toBe(true);
+    expect(focusIn({ inApp: true })).toBe(true);
+    expect(focusIn({ inApp: false })).toBe(false);
+
+    ads.ask.beforeAd();
+    expect(controls.map((el) => el.getAttribute("tabindex"))).toEqual(["-1", "-1", "-1", "-1", null]);
+    expect(focusIn({ inApp: true })).toBe(true);
+
+    ads.ask.afterAd();
+    ads.finish?.(true);
+    await tick();
+    expect(controls.map((el) => el.getAttribute("tabindex"))).toEqual([null, "0", "-1", null, null]);
+    expect(focusIn({ inApp: true })).toBe(false);
+  });
+
   it("refuses the ad when the player left before it started", async () => {
     const ads = breakLoader();
     const { breakThen, isBreaking } = await loadAds();
     const g = { ...fakeGame(), here: () => false };
     breakThen(g);
     expect(click()).toBe(true);
+    expect(focusIn({ inApp: true })).toBe(false);
     expect(ads.ask.beforeAd()).toBe(false);
     ads.finish?.(false);
     await tick();
