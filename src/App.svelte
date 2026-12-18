@@ -142,8 +142,14 @@
 
   function scrollPendingIntoView(behavior) {
     if (drag || !game.canPlace) return;
-    lineEl?.querySelector(".is-pending:not([inert])")
-      ?.scrollIntoView({ behavior, block: "nearest", inline: "nearest" });
+    const el = lineEl?.querySelector(".is-pending:not([inert])");
+    if (!el) return;
+    // Measure the layout box: a move animation still has the card transformed to its old slot.
+    const pad = parseFloat(getComputedStyle(lineEl).paddingLeft) || 0;
+    const min = el.offsetLeft + el.offsetWidth + pad - lineEl.clientWidth;
+    const max = el.offsetLeft - pad;
+    const target = Math.max(0, Math.min(max, Math.max(min, lineEl.scrollLeft)));
+    if (target !== lineEl.scrollLeft) lineEl.scrollTo({ left: target, behavior });
   }
 
   // Keep the pending card in view when it moves by tap or keyboard.
@@ -757,7 +763,8 @@
     border-radius: 10px;
     background: var(--accent);
     color: var(--on-accent);
-    font-size: 1.1rem;
+    /* Capped so the button still fits the line's bottom padding and a narrow slot at large text sizes. */
+    font-size: min(1.1rem, 22px);
   }
 
   .slot .place:active {
