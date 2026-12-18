@@ -18,12 +18,26 @@ async function placeCards(page, count) {
   await expect(pending(page)).toHaveCount(1);
 }
 
-async function expectInsideLine(page, locator) {
+/** Checks the settled position: no move animation running and the line no longer scrolling. */
+async function expectSettledInsideLine(page) {
+  let lastScroll = null;
   await expect
     .poll(async () => {
-      const line = await page.locator(".line").boundingBox();
-      const box = await locator.boundingBox();
-      return box && box.x >= line.x - 0.5 && box.x + box.width <= line.x + line.width + 0.5;
+      const state = await page.evaluate(() => {
+        const card = document.querySelector(".line .is-pending");
+        const button = document.querySelector("button.place:not([inert])");
+        const line = document.querySelector(".line");
+        const animating = [card, button].some((el) => el.getAnimations().length > 0);
+        const lineBox = line.getBoundingClientRect();
+        const inside = (el) => {
+          const box = el.getBoundingClientRect();
+          return box.left >= lineBox.left - 0.5 && box.right <= lineBox.right + 0.5;
+        };
+        return { animating, scroll: line.scrollLeft, inside: inside(card) && inside(button) };
+      });
+      const settled = !state.animating && state.scroll === lastScroll;
+      lastScroll = state.scroll;
+      return settled && state.inside;
     })
     .toBe(true);
 }
@@ -35,15 +49,15 @@ test("the pending card stays in view as it moves across an overflowing line", as
   const overflow = await page.locator(".line").evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeGreaterThan(0);
 
-  for (const key of ["Home", "ArrowLeft", "ArrowLeft", "ArrowRight"]) {
-    if (key === "Home") for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowLeft");
-    else await page.keyboard.press(key);
-    await expectInsideLine(page, pending(page));
-    await expectInsideLine(page, page.locator("button.place:not([inert])"));
+  const slot = () => page.evaluate(() => window.__game.slot);
+  const end = await page.evaluate(() => window.__game.line.length);
+  // Left to the first slot, then right across the whole line, then back left.
+  for (const [key, target] of [["ArrowLeft", 0], ["ArrowRight", end], ["ArrowLeft", 0]]) {
+    while ((await slot()) !== target) {
+      await page.keyboard.press(key);
+      await expectSettledInsideLine(page);
+    }
   }
-  for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowRight");
-  await expectInsideLine(page, pending(page));
-  await expectInsideLine(page, page.locator("button.place:not([inert])"));
 });
 
 for (const [width, height] of [[360, 640], [412, 800], [320, 480]]) {
