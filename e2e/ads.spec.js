@@ -2,9 +2,11 @@ import { expect, test } from "@playwright/test";
 
 const LOADER = "https://ihtfy.com/ads/v1.js";
 
+// The Challenge button shows while the next round's cards are still being drawn, so wait for play.
 const HELPERS = `
-  window.__reveal = () => {
+  window.__reveal = async () => {
     const game = window.__game;
+    while (game.phase !== "play") await new Promise((r) => setTimeout(r, 20));
     const card = game.line[0];
     game.line = [3, 1, 2].map((amount, i) => ({ ...card, id: \`ad-\${i}\`, counts: { ...card.counts, [game.target]: amount * 10000 } }));
     game.challenge();
@@ -522,7 +524,7 @@ test("a full-screen ad may come between two rounds, never on top of a results ad
 
   await breakCall(page, "end");
   await expect(page.locator(".challenge")).toBeVisible();
-  expect(await page.evaluate(() => window.__game.phase)).toBe("play");
+  await expect.poll(() => page.evaluate(() => window.__game.phase)).toBe("play");
   expect(await page.evaluate(() => window.__asked)).toBe(1);
   expect(await page.evaluate(() => window.__lastBreak)).toEqual({ type: "next", name: "next-round" });
 });
@@ -555,7 +557,7 @@ for (const backFirst of [false, true]) {
     // Settling after the pop never leaves the new round or reloads the page.
     await page.waitForTimeout(300);
     await expect(page.locator(".challenge")).toBeVisible();
-    expect(await page.evaluate(() => ({ phase: window.__game.phase, sameDoc: window.__sameDoc }))).toEqual({
+    await expect.poll(() => page.evaluate(() => ({ phase: window.__game.phase, sameDoc: window.__sameDoc }))).toEqual({
       phase: "play",
       sameDoc: true,
     });
@@ -587,7 +589,7 @@ test("a leftover #google_vignette mark is dropped, so the next ad's close stays 
 
   await expect(page.locator(".challenge")).toBeVisible();
   await expect(page).not.toHaveURL(/#/);
-  expect(await page.evaluate(() => ({ phase: window.__game.phase, sameDoc: window.__sameDoc }))).toEqual({
+  await expect.poll(() => page.evaluate(() => ({ phase: window.__game.phase, sameDoc: window.__sameDoc }))).toEqual({
     phase: "play",
     sameDoc: true,
   });
@@ -607,7 +609,7 @@ test("leaving the reveal before or during a full-screen ad starts no extra round
   await page.evaluate(() => window.__game.newRound());
   await expect(page.locator(".challenge")).toBeVisible();
   expect(await breakCall(page, "start")).toBe(false);
-  expect(await page.evaluate(() => window.__game.phase)).toBe("play");
+  await expect.poll(() => page.evaluate(() => window.__game.phase)).toBe("play");
 
   // Leaving while the ad is up skips starting another round when it ends.
   await breakDue(page);
@@ -734,7 +736,7 @@ test("keyboard Tab, Enter, Space, and shortcuts after 2 s during a live ad break
   // Normal ad completion still starts the next round and restores #app tab order.
   await breakCall(page, "end");
   await expect(page.locator(".challenge")).toBeVisible();
-  expect(await page.evaluate(() => window.__game.phase)).toBe("play");
+  await expect.poll(() => page.evaluate(() => window.__game.phase)).toBe("play");
   expect(await page.evaluate(() => document.querySelectorAll('#app [tabindex="-1"]').length)).toBe(0);
 });
 
@@ -769,7 +771,7 @@ test("a real pointer press on Sorted after 2 s still recovers if an ad blocker h
   // Advancing via Next round works cleanly after recovery.
   await press(page.locator(".primary"));
   await expect(page.locator(".challenge")).toBeVisible();
-  expect(await page.evaluate(() => window.__game.phase)).toBe("play");
+  await expect.poll(() => page.evaluate(() => window.__game.phase)).toBe("play");
 });
 
 test("a real pointer press on Next round after 2 s recovers and starts the next round if an ad blocker hides the ad", async ({ page, hasTouch }) => {
@@ -789,6 +791,6 @@ test("a real pointer press on Next round after 2 s recovers and starts the next 
   await page.waitForTimeout(2100);
   await press(page.locator(".primary"));
   await expect(page.locator(".challenge")).toBeVisible();
-  expect(await page.evaluate(() => window.__game.phase)).toBe("play");
+  await expect.poll(() => page.evaluate(() => window.__game.phase)).toBe("play");
   expect(await page.evaluate(() => document.querySelectorAll('#app [tabindex="-1"]').length)).toBe(0);
 });
