@@ -595,6 +595,13 @@ test("a leftover #google_vignette mark is dropped, so the next ad's close stays 
   });
 });
 
+test("a leftover #google_vignette mark on a path starting with // is dropped and the game still starts", async ({ page, baseURL }) => {
+  await withBreaks(page);
+  await page.goto(`${baseURL}//?from=old#google_vignette`);
+  await expect(page.locator(".deck .slot")).toHaveCount(1);
+  expect(new URL(page.url())).toMatchObject({ pathname: "//", search: "?from=old", hash: "" });
+});
+
 test("leaving the reveal before or during a full-screen ad starts no extra round", async ({ page }) => {
   await openForBreaks(page);
   await page.evaluate(() => window.__reveal());
