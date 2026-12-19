@@ -6,9 +6,11 @@ import { loadForBuyer } from "./lib/ads.js";
 
 // A full-screen ad adds #google_vignette to the address while it shows and steps Back off it as it
 // closes. A reload or a restored tab can bring that mark back with no ad up; drop it, or the next
-// ad's Back would leave this page.
+// ad's Back would leave this page. An absolute address, since a path such as "//" would read as a host.
 if (location.hash === "#google_vignette") {
-  history.replaceState(history.state, "", location.pathname + location.search);
+  const url = new URL(location.href);
+  url.hash = "";
+  history.replaceState(history.state, "", url.href);
 }
 
 loadForBuyer();
