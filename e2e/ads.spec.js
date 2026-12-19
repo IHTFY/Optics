@@ -458,8 +458,20 @@ const withBreaks = (page) =>
                   return true;
                 },
                 end() {
+                  document.getElementById("fake-ad")?.remove();
                   options.afterAd();
                   finish(true);
+                },
+                // A real full-screen ad lays its frame over the whole page, outside #app; an ad
+                // blocker can then hide that frame.
+                cover() {
+                  const ad = document.createElement("div");
+                  ad.id = "fake-ad";
+                  Object.assign(ad.style, { position: "fixed", inset: "0", zIndex: "2147483647", background: "#000c" });
+                  document.body.appendChild(ad);
+                },
+                hide() {
+                  document.getElementById("fake-ad").style.display = "none";
                 },
                 none: () => finish(false),
                 // A real full-screen ad adds #google_vignette to the address as it shows, and
@@ -685,6 +697,7 @@ test("keyboard Tab, Enter, Space, and shortcuts after 2 s during a live ad break
   await page.evaluate(() => window.__reveal());
   await page.locator(".primary").click();
   expect(await breakCall(page, "start")).toBe(true);
+  await breakCall(page, "cover");
 
   // Wait past AD_COVERS_MS (2000 ms) while the full-screen ad is still live.
   await page.waitForTimeout(2100);
@@ -728,7 +741,7 @@ test("keyboard Tab, Enter, Space, and shortcuts after 2 s during a live ad break
     close.id = "ad-close";
     close.textContent = "Close ad";
     close.addEventListener("click", () => (window.__adClosed = (window.__adClosed ?? 0) + 1));
-    document.body.appendChild(close);
+    document.getElementById("fake-ad").appendChild(close);
   });
   if (browserName === "chromium") {
     await page.keyboard.press("Tab");
@@ -800,4 +813,45 @@ test("a real pointer press on Next round after 2 s recovers and starts the next 
   await expect(page.locator(".challenge")).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__game.phase)).toBe("play");
   expect(await page.evaluate(() => document.querySelectorAll('#app [tabindex="-1"]').length)).toBe(0);
+});
+
+test("a keyboard player gets the game back after 2 s if an ad blocker hides the ad, and the ad's late end moves nothing", async ({ page }) => {
+  await openForBreaks(page);
+  await page.evaluate(() => window.__reveal());
+  await expect.poll(() => page.evaluate(() => window.__prepared?.length)).toBe(1);
+  await page.locator(".primary").click();
+  await expect(page.locator(".challenge")).toBeVisible();
+
+  await breakDue(page);
+  await page.evaluate(() => window.__reveal());
+  await page.locator(".primary").click();
+  expect(await breakCall(page, "start")).toBe(true);
+  await breakCall(page, "cover");
+  await breakCall(page, "hide");
+  const state = () => page.evaluate(() => ({ phase: window.__game.phase, sorted: window.__game.sorted }));
+
+  // In the first 2 s the game still takes no keys.
+  await page.keyboard.press("s");
+  expect(await state()).toEqual({ phase: "reveal", sorted: false });
+
+  // After that, with nothing covering the game, the next key does its own work.
+  await page.waitForTimeout(2100);
+  await page.keyboard.press("s");
+  expect(await state()).toEqual({ phase: "reveal", sorted: true });
+  expect(await page.evaluate(() => document.querySelectorAll('#app [tabindex="-1"]').length)).toBe(0);
+  // Tab starts after Next round, the last control, so it may first leave the page and wrap round.
+  const inApp = () => page.evaluate(() => Boolean(document.activeElement?.closest("#app")));
+  for (let i = 0; i < 3 && !(await inApp()); i++) await page.keyboard.press("Tab");
+  expect(await inApp()).toBe(true);
+
+  // The loader reporting the hidden ad's end later changes no screen.
+  await breakCall(page, "end");
+  await page.waitForTimeout(300);
+  expect(await state()).toEqual({ phase: "reveal", sorted: true });
+
+  // Next round works from the keyboard.
+  await page.locator(".primary").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".challenge")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__game.phase)).toBe("play");
 });

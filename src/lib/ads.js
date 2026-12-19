@@ -126,9 +126,16 @@ export function showAd(box, key) {
 /** Whether a full-screen ad may come before the next round. */
 export const breakDue = () => window.ihtfyAds?.breakReady?.() ?? false;
 
-// An ad blocker can hide the ad once it has started, leaving the game in view and waiting.
-// A pointer press of a game button this long after the start shows that.
+// An ad blocker can hide the ad once it has started, leaving the game in view and waiting, and
+// the loader then never hears that the ad ended. A pointer press of a game button this long after
+// the start shows that; so does a key press while nothing outside #app is on top of the page.
 const AD_COVERS_MS = 2000;
+
+/** Whether something outside #app, such as the full-screen ad, is on top of the middle of the page. */
+const covered = () => {
+  const el = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+  return Boolean(el) && el !== document.body && el !== document.documentElement && !el.closest("#app");
+};
 let onBreak = false;
 
 /** Whether a full-screen ad break is waiting to start or showing. */
@@ -139,8 +146,8 @@ export const isBreaking = () => onBreak;
  * `pause` runs as the ad starts and `resume` as it ends. If the player has left by then
  * (`here` is false), the ad is refused, or `go` is skipped. Until the ad covers the game, the
  * game takes no clicks, and keyboard focus and presses never reach `#app` while the break is
- * live. If it turns out not to cover the game, the next pointer press on a button ends the wait
- * and does its own work instead of `go`.
+ * live. If it turns out not to cover the game, the next pointer press on a button, or the next
+ * key press, ends the wait and does its own work instead of `go`.
  */
 export function breakThen({ here, pause, resume, go }) {
   if (onBreak) return;
@@ -158,6 +165,7 @@ export function breakThen({ here, pause, resume, go }) {
     onBreak = false;
     window.removeEventListener("click", onClick, { capture: true });
     window.removeEventListener("focusin", onFocusIn, { capture: true });
+    window.removeEventListener("keydown", onKeyDown, { capture: true });
     for (const [el, prev] of untabbed) {
       if (prev === null) el.removeAttribute("tabindex");
       else el.setAttribute("tabindex", prev);
@@ -184,8 +192,15 @@ export function breakThen({ here, pause, resume, go }) {
     if (started === undefined && !here()) return;
     target.blur?.();
   };
+  // Keyboard players have no press that reaches #app, so look for the ad instead. Ending here,
+  // before the key's own handling, lets that key work: Tab moves into the game, a shortcut runs.
+  const onKeyDown = () => {
+    if (started === undefined || performance.now() - started < AD_COVERS_MS || covered()) return;
+    end(false);
+  };
   window.addEventListener("click", onClick, { capture: true });
   window.addEventListener("focusin", onFocusIn, { capture: true });
+  window.addEventListener("keydown", onKeyDown, { capture: true });
   if (here()) blurApp();
   window.ihtfyAds
     .adBreak({

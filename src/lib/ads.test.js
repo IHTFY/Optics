@@ -381,6 +381,17 @@ function click({ inApp = true, button = true, detail = 1 } = {}) {
   return received;
 }
 
+/** A key press while `top` is the element at the middle of the page. */
+function keyDown(top) {
+  document.elementFromPoint = (x, y) => {
+    expect([x, y]).toEqual([200, 400]);
+    return top;
+  };
+  window.innerWidth = 400;
+  window.innerHeight = 800;
+  events.dispatchEvent(new Event("keydown"));
+}
+
 /** A focusin inside or outside `#app`; true when the break blurred it. */
 function focusIn({ inApp = true } = {}) {
   const event = new Event("focusin");
@@ -548,6 +559,58 @@ describe("full-screen ad breaks", () => {
 
     // A real pointer click (detail > 0) on a button inside #app still recovers.
     expect(click({ inApp: true, button: true, detail: 1 })).toBe(true);
+    expect(isBreaking()).toBe(false);
+    expect(g.log).toEqual(["pause", "resume"]);
+  });
+
+  it("gives keyboard players the game back on a key press after 2 s if nothing covers it", async () => {
+    const ads = breakLoader();
+    const { breakThen, isBreaking } = await loadAds();
+    const controls = [fakeControl(null)];
+    document.getElementById = (id) => (id === "app" ? { querySelectorAll: () => controls } : null);
+    const ad = { closest: () => null };
+    const game = { closest: (selector) => (selector === "#app" ? {} : null) };
+    const g = fakeGame();
+    now = 5000;
+    breakThen(g);
+
+    // Before the ad starts, and in its first 2 s, a key press changes nothing.
+    keyDown(game);
+    ads.ask.beforeAd();
+    now = 6900;
+    keyDown(game);
+    expect(isBreaking()).toBe(true);
+    expect(controls[0].getAttribute("tabindex")).toBe("-1");
+
+    // While the ad is on top of the page, key presses stay blocked.
+    now = 9000;
+    keyDown(ad);
+    expect(isBreaking()).toBe(true);
+    expect(g.log).toEqual(["pause"]);
+
+    // With the ad hidden, the next key press ends the break without starting a round.
+    keyDown(game);
+    expect(isBreaking()).toBe(false);
+    expect(controls[0].getAttribute("tabindex")).toBe(null);
+    expect(g.log).toEqual(["pause", "resume"]);
+
+    // An ad that reports its end later moves nothing.
+    ads.ask.afterAd();
+    ads.finish?.(true);
+    await tick();
+    expect(g.log).toEqual(["pause", "resume"]);
+  });
+
+  it("treats a press on the empty page around #app as uncovered", async () => {
+    const ads = breakLoader();
+    const { breakThen, isBreaking } = await loadAds();
+    document.getElementById = () => null;
+    document.body = { closest: () => null };
+    const g = fakeGame();
+    breakThen(g);
+    ads.ask.beforeAd();
+    now = 2000;
+    keyDown(document.body);
     expect(isBreaking()).toBe(false);
     expect(g.log).toEqual(["pause", "resume"]);
   });
