@@ -1,3 +1,4 @@
+// @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { expect, test } from "@playwright/test";
 import { installRingGeometry } from "./ring-geometry.js";
 

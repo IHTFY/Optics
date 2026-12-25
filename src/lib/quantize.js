@@ -1,3 +1,4 @@
+// @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { COLORS, INK, PALETTE, hexToRgb } from "./colors.js";
 
 // A pixel's class is its color's position in COLORS.

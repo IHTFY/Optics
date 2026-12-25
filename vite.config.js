@@ -4,8 +4,8 @@ import { VitePWA } from "vite-plugin-pwa";
 
 const icons = [
   ...[192, 512].map((size) => ({
-    src: `/images/icons/icon-${size}x${size}.png`,
-    sizes: `${size}x${size}`,
+    src: `/images/icons/icon-${String(size)}x${String(size)}.png`,
+    sizes: `${String(size)}x${String(size)}`,
     type: "image/png",
   })),
   // Made by scripts/icons.mjs: the art inside the safe zone on a full background.

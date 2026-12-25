@@ -19,6 +19,8 @@ sorted/played, `Esc` takes it back.
 ```sh
 pnpm install
 pnpm dev            # local dev server
+pnpm lint           # ESLint and unused code (knip)
+pnpm check          # types (svelte-check)
 pnpm test           # unit tests
 pnpm test:e2e       # browser tests (Playwright)
 ```
