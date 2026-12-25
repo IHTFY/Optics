@@ -171,6 +171,9 @@
     });
   });
 
+  /** `px` on a whole screen pixel: the dragged card is its own layer, and a layer between two pixels blurs. */
+  const snap = (px) => Math.round(px * devicePixelRatio) / devicePixelRatio;
+
   /** Layout of the committed cards as if the pending card were not in the line. */
   function lineGeometry() {
     const style = getComputedStyle(lineEl);
@@ -284,7 +287,8 @@
       }
       followDrag(line);
     }
-    drag.tilt *= 0.9;
+    // Below what shows on screen, stop: a card held still then needs no more painting.
+    drag.tilt = Math.abs(drag.tilt) < 0.05 ? 0 : drag.tilt * 0.9;
     frame = requestAnimationFrame(dragFrame);
   }
 
@@ -495,8 +499,7 @@
       class:gliding
       bind:this={ghostEl}
       onpointerdown={gliding ? onPointerDown : undefined}
-      style:left="{drag.x - drag.offsetX}px"
-      style:top="{drag.y - drag.offsetY}px"
+      style:translate="{snap(drag.x - drag.offsetX)}px {snap(drag.y - drag.offsetY)}px"
       style:width="{drag.width}px"
       style:height="{drag.height}px"
       style:--tilt="{drag.tilt}deg"
@@ -873,9 +876,13 @@
 
   .collecting .slot { visibility: hidden; }
 
+  /* Moved with `translate`, which needs no layout. The glide after a drop animates `transform` on top of it. */
   .drag-ghost {
     position: fixed;
+    top: 0;
+    left: 0;
     z-index: 10;
+    will-change: translate;
     pointer-events: none;
   }
 
