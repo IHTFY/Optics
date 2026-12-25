@@ -114,13 +114,6 @@ export default defineConfig(
     },
   },
   {
-    // A test reads what it just built: a `!` on a missing value fails the test on the next line.
-    files: ["src/**/*.test.js", "e2e/**/*.spec.js"],
-    rules: {
-      "@typescript-eslint/no-non-null-assertion": "off",
-    },
-  },
-  {
     // Existing checkJs exceptions with @ts-nocheck headers, tracked in #59.
     files: TS_NOCHECK_FILES,
     rules: {
@@ -162,7 +155,6 @@ export default defineConfig(
       "@typescript-eslint/no-unsafe-return": "off",
       "@typescript-eslint/restrict-plus-operands": "off",
       "max-depth": "off",
-      "sonarjs/reduce-initial-value": "off",
     },
   },
   {
@@ -260,11 +252,9 @@ export default defineConfig(
       "@typescript-eslint/no-unsafe-call": "off",
       "@typescript-eslint/no-unsafe-member-access": "off",
       "@typescript-eslint/no-unsafe-return": "off",
-      "@typescript-eslint/no-unsafe-unary-minus": "off",
       "@typescript-eslint/restrict-plus-operands": "off",
       "@typescript-eslint/restrict-template-expressions": "off",
       "complexity": "off",
-      "max-depth": "off",
       "no-nested-ternary": "off",
       "sonarjs/cognitive-complexity": "off",
       "sonarjs/no-nested-conditional": "off",
@@ -402,7 +392,6 @@ export default defineConfig(
       "@typescript-eslint/switch-exhaustiveness-check": "off",
       "complexity": "off",
       "max-depth": "off",
-      "no-nested-ternary": "off",
       "sonarjs/cognitive-complexity": "off",
       "sonarjs/no-all-duplicated-branches": "off",
       "sonarjs/no-identical-expressions": "off",
