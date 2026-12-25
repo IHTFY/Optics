@@ -11,7 +11,7 @@
   }
 
   const fill = $derived(PALETTE[color]);
-  const others = $derived(Object.entries(PALETTE).filter(([c]) => c !== color && c !== "background"));
+  const others = $derived(Object.entries(PALETTE).filter(([c]) => c !== color));
 </script>
 
 {#snippet card(x, y, amount, rotate = 0)}

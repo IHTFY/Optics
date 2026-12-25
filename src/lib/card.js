@@ -1,6 +1,6 @@
 // @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { drawArt } from "./art.js";
-import { COLORS, inkCss } from "./colors.js";
+import { COLORS } from "./colors.js";
 import { classify, paint } from "./quantize.js";
 import { createRng, randomSeed } from "./rng.js";
 
@@ -34,8 +34,6 @@ export async function createCard(seed = randomSeed()) {
   const canvas = makeCanvas(CARD_WIDTH, CARD_HEIGHT);
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
 
-  ctx.fillStyle = inkCss("background");
-  ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
   drawArt(ctx, createRng(seed), CARD_WIDTH, CARD_HEIGHT);
 
   const image = ctx.getImageData(0, 0, CARD_WIDTH, CARD_HEIGHT);

@@ -1,7 +1,7 @@
 // @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { expect, test } from "@playwright/test";
 
-// The image a player sees must contain exactly the pixel counts used for scoring.
+// The image a player sees must contain exactly the pixel counts used for scoring, and no color but the four.
 test("card image pixels match the scored counts", async ({ page }) => {
   await page.goto("/");
   const results = await page.evaluate(async () => {
@@ -9,7 +9,7 @@ test("card image pixels match the scored counts", async ({ page }) => {
     const { PALETTE, COLORS, hexToRgb } = await import("/src/lib/colors.js");
     const key = ([r, g, b]) => (r << 16) | (g << 8) | b;
     const lookup = new Map(
-      ["background", ...COLORS].map((name) => [key(hexToRgb(PALETTE[name])), name])
+      COLORS.map((name) => [key(hexToRgb(PALETTE[name])), name])
     );
 
     const out = [];
@@ -24,7 +24,7 @@ test("card image pixels match the scored counts", async ({ page }) => {
       const ctx = canvas.getContext("2d");
       ctx.drawImage(img, 0, 0);
       const data = ctx.getImageData(0, 0, CARD_WIDTH, CARD_HEIGHT).data;
-      const seen = { background: 0, red: 0, blue: 0, yellow: 0, cyan: 0, other: 0 };
+      const seen = { red: 0, blue: 0, yellow: 0, cyan: 0, other: 0 };
       for (let i = 0; i < data.length; i += 4) {
         seen[lookup.get(key([data[i], data[i + 1], data[i + 2]])) ?? "other"]++;
       }
@@ -62,19 +62,16 @@ test("card art color shares are balanced and widely spread", async ({ page }) =>
     const { drawArt } = await import("/src/lib/art.js");
     const { classify } = await import("/src/lib/quantize.js");
     const { createRng } = await import("/src/lib/rng.js");
-    const { inkCss, COLORS } = await import("/src/lib/colors.js");
+    const { COLORS } = await import("/src/lib/colors.js");
     const canvas = document.createElement("canvas");
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     const out = [];
     for (let s = 1; s <= 300; s++) {
-      ctx.fillStyle = inkCss("background");
-      ctx.fillRect(0, 0, W, H);
       drawArt(ctx, createRng(s * 104729 + 7), W, H);
       const { counts } = classify(ctx.getImageData(0, 0, W, H).data);
-      const p = COLORS.map((c) => (100 * counts[c]) / (W * H));
-      out.push([...p, 100 - p.reduce((a, b) => a + b)]);
+      out.push(COLORS.map((c) => (100 * counts[c]) / (W * H)));
     }
     return out;
   });
@@ -97,14 +94,8 @@ test("card art color shares are balanced and widely spread", async ({ page }) =>
     expect(col.filter((v) => v > 50).length / n).toBeGreaterThan(0.05);
   }
 
-  // Background varies from none to a sizeable share.
-  const background = column(4);
-  expect(background.filter((v) => v < 1).length / n).toBeGreaterThan(0.2);
-  expect(background.filter((v) => v > 30).length / n).toBeGreaterThan(0.05);
-  expect(mean(background)).toBeLessThan(25);
-
   // Most cards show at least three colors; none shows just one.
-  const colorsPresent = shares.map((row) => row.slice(0, 4).filter((v) => v >= 1).length);
+  const colorsPresent = shares.map((row) => row.filter((v) => v >= 1).length);
   expect(colorsPresent.filter((k) => k >= 3).length / n).toBeGreaterThan(0.85);
   expect(Math.min(...colorsPresent)).toBeGreaterThanOrEqual(2);
 });
@@ -148,26 +139,31 @@ test("every card pattern draws several colors", async ({ page }) => {
     const { PATTERNS, makePalette } = await import("/src/lib/art.js");
     const { classify } = await import("/src/lib/quantize.js");
     const { createRng } = await import("/src/lib/rng.js");
-    const { inkCss, COLORS } = await import("/src/lib/colors.js");
+    const { COLORS } = await import("/src/lib/colors.js");
     const canvas = document.createElement("canvas");
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     return PATTERNS.map(([pattern]) => {
       const draws = [];
+      let unpainted = 0;
       for (let s = 1; s <= 40; s++) {
-        ctx.fillStyle = inkCss("background");
-        ctx.fillRect(0, 0, W, H);
+        ctx.clearRect(0, 0, W, H);
         const rng = createRng(s * 7907 + 3);
         pattern(ctx, rng, W, H, makePalette(rng));
-        const { counts } = classify(ctx.getImageData(0, 0, W, H).data);
+        const { data } = ctx.getImageData(0, 0, W, H);
+        let clear = 0;
+        for (let i = 3; i < data.length; i += 4) if (data[i] < 128) clear++;
+        unpainted = Math.max(unpainted, clear / (W * H));
+        const { counts } = classify(data);
         draws.push(COLORS.map((c) => counts[c] / (W * H)));
       }
-      return { name: pattern.name, draws };
+      return { name: pattern.name, draws, unpainted };
     });
   });
 
-  for (const { name, draws } of results) {
+  for (const { name, draws, unpainted } of results) {
+    expect.soft(unpainted, `${name} covers the card`).toBeLessThan(0.001);
     const several = draws.filter((shares) => shares.filter((v) => v >= 0.01).length >= 2).length;
     expect(several / draws.length, name).toBeGreaterThanOrEqual(0.9);
     for (const shares of draws) expect(Math.max(...shares), name).toBeLessThan(0.98);

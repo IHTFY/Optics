@@ -1,11 +1,9 @@
 // @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { COLORS, INK, PALETTE, hexToRgb } from "./colors.js";
 
-// Class 0 is the background, classes 1-4 follow COLORS.
-const CLASSES = ["background", ...COLORS];
-const INK_RGB = CLASSES.map((name) => INK[name]);
-const INK_FLAT = Int16Array.from(INK_RGB.flat());
-const PALETTE_RGB = CLASSES.map((name) => hexToRgb(PALETTE[name]));
+// A pixel's class is its color's position in COLORS.
+const INK_FLAT = Int16Array.from(COLORS.flatMap((name) => INK[name]));
+const PALETTE_RGB = COLORS.map((name) => hexToRgb(PALETTE[name]));
 // Each palette color as one opaque pixel, in the machine's own byte order.
 const PALETTE_PIXELS = new Uint32Array(
   Uint8Array.from(PALETTE_RGB.flatMap(([r, g, b]) => [r, g, b, 255])).buffer
@@ -19,7 +17,7 @@ const PALETTE_PIXELS = new Uint32Array(
 export function classify(rgba) {
   const n = rgba.length / 4;
   const classes = new Uint8Array(n);
-  const counts = new Array(CLASSES.length).fill(0);
+  const counts = new Array(COLORS.length).fill(0);
   const k = INK_FLAT.length / 3;
   // Cards are large flat areas, so most pixels repeat the one before them.
   const pixels = new Uint32Array(rgba.buffer, rgba.byteOffset, n);
@@ -53,7 +51,7 @@ export function classify(rgba) {
   }
   return {
     classes,
-    counts: Object.fromEntries(COLORS.map((name, i) => [name, counts[i + 1]])),
+    counts: Object.fromEntries(COLORS.map((name, i) => [name, counts[i]])),
   };
 }
 

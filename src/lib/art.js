@@ -2,8 +2,8 @@
 import { COLORS, INK, inkCss } from "./colors.js";
 
 // Random card art in the spirit of "Illusion": bold, flat, graphic
-// compositions drawn only with the four inks (plus the background, which is
-// used to cut gaps and outlines back in). Anti-aliasing is fine because every
+// compositions drawn only with the four inks, which cover the whole card:
+// gaps and outlines are inked too. Anti-aliasing is fine because every
 // pixel is snapped to the nearest ink afterwards, but nothing is drawn
 // thinner than ~5px so the snapped result stays clean.
 //
@@ -12,7 +12,6 @@ import { COLORS, INK, inkCss } from "./colors.js";
 // weights, so no color is systematically bigger than another.
 
 const TAU = Math.PI * 2;
-const BG = "background";
 const MIN = 5; // thinnest feature, in px
 
 export function drawArt(ctx, rng, width, height) {
@@ -21,11 +20,11 @@ export function drawArt(ctx, rng, width, height) {
   // same rng stream, so the result is still fully determined by the seed.
   for (let attempt = 0; ; attempt++) {
     const pal = makePalette(rng);
+    fillAll(ctx, pal.any(), width, height);
     pickWeighted(rng, LAYOUTS)(ctx, rng, width, height, pal);
     if (attempt === 3) return;
     const want = rng.chance(0.6) ? 3 : 2;
     if (colorsPresent(ctx, width, height) >= want) return;
-    fillAll(ctx, BG, width, height);
   }
 }
 
@@ -39,8 +38,6 @@ function colorsPresent(ctx, w, h) {
     for (let x = 1; x < w; x += 4) {
       const i = (y * w + x) * 4;
       samples++;
-      // Background is black; skip dark pixels.
-      if (data[i] + data[i + 1] + data[i + 2] < 200) continue;
       let best = 0;
       let bestDist = Infinity;
       for (let c = 0; c < 4; c++) {
@@ -65,43 +62,41 @@ export function makePalette(rng) {
   const colors = rng.chance(0.2) ? order.slice(0, 3) : order;
   const weight = {};
   for (const c of order) weight[c] = 0.06 + rng.next() ** 1.5;
-  weight[BG] = rng.chance(0.65) ? rng.range(0.15, 0.8) : 0;
-  return buildPalette(rng, colors, weight, weight[BG] > 0);
+  return buildPalette(rng, colors, weight);
 }
 
-function buildPalette(rng, colors, weight, hasBg) {
+function buildPalette(rng, colors, weight) {
+  // The inks left after avoiding some, listed most important first. A small
+  // palette can't always avoid them all, so the last ones are allowed again.
+  const poolWithout = (avoid) => {
+    const avoidList = Array.isArray(avoid) ? avoid : [avoid];
+    for (let n = avoidList.length; n > 0; n--) {
+      const pool = colors.filter((c) => !avoidList.slice(0, n).includes(c));
+      if (pool.length) return pool;
+    }
+    return colors;
+  };
   const pal = {
     colors,
     weight,
-    hasBg,
     /** The same palette without some inks (used to keep a fill visible on its ground). */
     without(avoid) {
       const avoidList = Array.isArray(avoid) ? avoid : [avoid];
       const rest = colors.filter((c) => !avoidList.includes(c));
       if (rest.length < 2) return pal;
-      return buildPalette(rng, rest, weight, hasBg && !avoidList.includes(BG));
+      return buildPalette(rng, rest, weight);
     },
     /** Weighted random ink, optionally avoiding some. */
-    pick(avoid = [], allowBg = true) {
-      const avoidList = Array.isArray(avoid) ? avoid : [avoid];
-      const pool = [...colors, ...(allowBg && hasBg ? [BG] : [])].filter(
-        (c) => !avoidList.includes(c)
-      );
-      if (!pool.length) return rng.pick(colors);
-      return pickWeighted(rng, pool.map((c) => [c, weight[c]]));
+    pick(avoid = []) {
+      return pickWeighted(rng, poolWithout(avoid).map((c) => [c, weight[c]]));
     },
-    /** Uniform random color (never background), avoiding some. */
+    /** Uniform random color, avoiding some. */
     any(avoid = []) {
-      const avoidList = Array.isArray(avoid) ? avoid : [avoid];
-      const pool = colors.filter((c) => !avoidList.includes(c));
-      return rng.pick(pool.length ? pool : colors);
+      return rng.pick(poolWithout(avoid));
     },
     /** A repeating sequence of n distinct inks with relative widths. */
-    seq(n, bgChance = 0.5) {
+    seq(n) {
       const list = rng.shuffle(colors).slice(0, Math.min(n, colors.length));
-      if (hasBg && rng.chance(bgChance)) {
-        list.splice(rng.int(1, list.length), 0, BG);
-      }
       return list.map((c) => ({ c, wt: Math.max(0.1, weight[c]) }));
     },
   };
@@ -248,7 +243,7 @@ function smiley(ctx, x, y, r, face, feature) {
 // Full-card patterns. Each covers the whole card (it may be clipped).
 
 function stripes(ctx, rng, w, h, pal) {
-  const bands = pal.seq(rng.pick([2, 3, 3, 3, 4, 4, 4, 4]), 0.45);
+  const bands = pal.seq(rng.pick([2, 3, 3, 3, 4, 4, 4, 4]));
   const total = bands.reduce((s, b) => s + b.wt, 0);
   const period = rng.pick([rng.range(28, 70), rng.range(70, 170), rng.range(170, 360)]);
   const angle = rng.pick([0, Math.PI / 2, Math.PI / 4, -Math.PI / 4, rng.range(0, Math.PI)]);
@@ -271,7 +266,7 @@ function stripes(ctx, rng, w, h, pal) {
 }
 
 function rings(ctx, rng, w, h, pal) {
-  const bands = pal.seq(rng.pick([2, 3, 3, 3, 4, 4, 4, 4]), 0.45);
+  const bands = pal.seq(rng.pick([2, 3, 3, 3, 4, 4, 4, 4]));
   const total = bands.reduce((s, b) => s + b.wt, 0);
   const cx = rng.chance(0.5) ? w / 2 : rng.range(-w * 0.3, w * 1.3);
   const cy = rng.chance(0.5) ? h / 2 : rng.range(-h * 0.2, h * 1.2);
@@ -286,7 +281,9 @@ function rings(ctx, rng, w, h, pal) {
   const circle = rng.chance(0.8);
   const sides = rng.pick([4, 6, 3]);
   const rot = rng.range(0, TAU);
-  let r = far + rng.range(0, period);
+  // A polygon's sides are nearer its center than its corners are.
+  const reach = circle ? far : far / Math.cos(Math.PI / sides);
+  let r = reach + rng.range(0, period);
   let i = 0;
   while (r > 0) {
     const b = bands[i++ % bands.length];
@@ -301,7 +298,7 @@ function rings(ctx, rng, w, h, pal) {
 }
 
 function sunburst(ctx, rng, w, h, pal) {
-  const bands = pal.seq(rng.pick([2, 3, 3, 3, 4, 4, 4, 4]), 0.4);
+  const bands = pal.seq(rng.pick([2, 3, 3, 3, 4, 4, 4, 4]));
   const cx = rng.chance(0.5) ? w / 2 : rng.range(0, w);
   const cy = rng.chance(0.4) ? h / 2 : rng.pick([rng.range(0, h), -rng.range(0, 60), h + rng.range(0, 60)]);
   const reps = rng.int(3, 14);
@@ -311,7 +308,7 @@ function sunburst(ctx, rng, w, h, pal) {
   // A hub hides the busy convergence point.
   if (reps > 5 || rng.chance(0.5)) {
     const hub = rng.range(20, 90);
-    const cols = pal.seq(2, 0.3);
+    const cols = pal.seq(2);
     ctx.beginPath();
     SHAPES.circle(ctx, cx, cy, hub);
     solid(ctx, cols[0].c);
@@ -357,7 +354,7 @@ export function rays(ctx, cx, cy, bands, reps, twist, a, R, steps) {
 }
 
 function waves(ctx, rng, w, h, pal) {
-  const bands = pal.seq(rng.pick([2, 3, 3, 3, 4, 4, 4, 4]), 0.45);
+  const bands = pal.seq(rng.pick([2, 3, 3, 3, 4, 4, 4, 4]));
   const total = bands.reduce((s, b) => s + b.wt, 0);
   const vertical = rng.chance(0.3);
   const [W, H] = vertical ? [h, w] : [w, h];
@@ -418,7 +415,7 @@ function waves(ctx, rng, w, h, pal) {
 }
 
 function spiral(ctx, rng, w, h, pal) {
-  const cols = pal.seq(rng.pick([2, 3, 3, 3, 3, 3]), 0.4);
+  const cols = pal.seq(rng.pick([2, 3, 3, 3, 3, 3]));
   const cx = rng.chance(0.6) ? w / 2 : rng.range(w * 0.2, w * 0.8);
   const cy = rng.chance(0.6) ? h / 2 : rng.range(h * 0.2, h * 0.8);
   fillAll(ctx, cols[0].c, w, h);
@@ -458,11 +455,13 @@ function tiles(ctx, rng, w, h, pal) {
     rng.pick([1, 1, 2, 3])
   );
   const scheme = rng.pick(["random", "random", "pair", "checker"]);
+  const gap = pal.colors.length > 2 && rng.chance(0.25) ? rng.range(MIN, Math.max(MIN, s * 0.08)) : 0;
+  const line = pal.any();
+  if (gap) pal = pal.without(line); // keeps the grid lines visible
   const ca = pal.pick();
-  const cb2 = pal.pick(ca, false);
+  const cb2 = pal.pick(ca);
   const cc = pal.any([ca, cb2]);
   const byRow = rng.chance(0.5);
-  const gap = rng.chance(0.25) ? rng.range(MIN, Math.max(MIN, s * 0.08)) : 0;
   const same = rng.chance(0.5) ? rng.int(0, 3) : -1; // shared rotation
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -479,7 +478,7 @@ function tiles(ctx, rng, w, h, pal) {
       } else {
         // Checkered ground, one motif color.
         a = (r + c) % 2 ? ca : cb2;
-        b = cc;
+        b = cc === a ? ca : cc; // two-color palettes swap ground and motif
       }
       fillWith(ctx, a);
       ctx.fillRect(x, y, s + 1, s + 1);
@@ -540,11 +539,11 @@ function tiles(ctx, rng, w, h, pal) {
       ctx.restore();
     }
   }
-  if (gap) gridLines(ctx, w, h, s, oy, rows, cols, gap);
+  if (gap) gridLines(ctx, line, w, h, s, oy, rows, cols, gap);
 }
 
-function gridLines(ctx, w, h, s, oy, rows, cols, lw) {
-  fillWith(ctx, BG);
+function gridLines(ctx, ink, w, h, s, oy, rows, cols, lw) {
+  fillWith(ctx, ink);
   for (let c = 0; c <= cols; c++) ctx.fillRect(c * s - lw / 2, 0, lw, h);
   for (let r = 0; r <= rows; r++) ctx.fillRect(0, oy + r * s - lw / 2, w, lw);
 }
@@ -552,7 +551,7 @@ function gridLines(ctx, w, h, s, oy, rows, cols, lw) {
 function checker(ctx, rng, w, h, pal) {
   const s = rng.pick([rng.range(16, 32), rng.range(32, 70), rng.range(70, 140)]);
   const angle = rng.pick([0, 0, Math.PI / 4, rng.range(0, Math.PI / 2)]);
-  const cols = pal.seq(rng.pick([2, 3, 3, 3, 3, 3]), 0.4);
+  const cols = pal.seq(rng.pick([2, 3, 3, 3, 3, 3]));
   const mode = rng.pick(["checker", "checker", "weighted", "gradient"]);
   const R = Math.hypot(w, h) / 2 + s;
   ctx.save();
@@ -586,7 +585,7 @@ function triangles(ctx, rng, w, h, pal) {
   const vertical = rng.chance(0.5);
   const [W, H] = vertical ? [h, w] : [w, h];
   const mode = rng.pick(["weighted", "weighted", "rows"]);
-  const cols = pal.seq(rng.pick([2, 3, 3, 3, 4, 4, 4, 4]), 0.3);
+  const cols = pal.seq(rng.pick([2, 3, 3, 3, 4, 4, 4, 4]));
   ctx.save();
   if (vertical) {
     ctx.translate(w, 0);
@@ -620,7 +619,9 @@ function triangles(ctx, rng, w, h, pal) {
 }
 
 function mondrian(ctx, rng, w, h, pal) {
-  const lw = rng.chance(0.6) ? rng.range(MIN + 1, 16) : 0;
+  const lw = pal.colors.length > 2 && rng.chance(0.6) ? rng.range(MIN + 1, 16) : 0;
+  const line = pal.any();
+  if (lw) pal = pal.without(line); // keeps the lines between cells visible
   const depth = rng.int(2, 6);
   const rects = [];
   const split = (x, y, rw, rh, d) => {
@@ -645,7 +646,7 @@ function mondrian(ctx, rng, w, h, pal) {
   const recent = [];
   for (const [x, y, rw, rh] of rects) {
     // Avoid repeating the last two colors so neighbors rarely merge.
-    const c = pal.pick(recent.slice(-2));
+    const c = pal.pick(recent.slice(-2).reverse());
     recent.push(c);
     fillWith(ctx, c);
     ctx.fillRect(x, y, rw + 1, rh + 1);
@@ -663,7 +664,7 @@ function mondrian(ctx, rng, w, h, pal) {
     }
   }
   if (lw) {
-    fillWith(ctx, BG);
+    fillWith(ctx, line);
     for (const [x, y, rw, rh] of rects) {
       ctx.fillRect(x - lw / 2, y - lw / 2, rw + lw, lw);
       ctx.fillRect(x - lw / 2, y - lw / 2, lw, rh + lw);
@@ -681,7 +682,7 @@ function bubbles(ctx, rng, w, h, pal) {
   const spacing = rng.range(2, 10);
   const placed = [];
   const concentric = rng.chance(0.3);
-  const colorsOf = pal.seq(rng.pick([2, 3, 3, 3, 3, 3]), 0.2).map((b) => b.c).filter((c) => c !== base);
+  const colorsOf = pal.seq(rng.pick([2, 3, 3, 3, 3, 3])).map((b) => b.c).filter((c) => c !== base);
   if (!colorsOf.length) colorsOf.push(pal.any(base));
   let area = 0;
   for (let tries = 0; tries < 3000 && area < coverage; tries++) {
@@ -709,7 +710,7 @@ function venn(ctx, rng, w, h, pal) {
   fillAll(ctx, base, w, h);
   const n = rng.int(3, 7);
   const shape = rng.pick(["circle", "circle", "blob", "square"]);
-  const cycle = pal.seq(4, 0).map((b) => b.c).filter((c) => c !== base);
+  const cycle = pal.seq(4).map((b) => b.c).filter((c) => c !== base);
   for (let i = 0; i < n; i++) {
     const r = rng.range(w * 0.18, w * 0.6);
     const x = rng.range(w * 0.1, w * 0.9);
@@ -718,9 +719,10 @@ function venn(ctx, rng, w, h, pal) {
     if (shape === "blob") blobPath(ctx, rng, x, y, r);
     else if (shape === "square") SHAPES.square(ctx, x, y, r * 0.8, rng.chance(0.5) ? 0 : Math.PI / 4);
     else SHAPES.circle(ctx, x, y, r);
-    solid(ctx, i < cycle.length ? cycle[i] : pal.pick(base), 0);
+    const c = i < cycle.length ? cycle[i] : pal.pick(base);
+    solid(ctx, c, 0);
     if (rng.chance(0.3)) {
-      ctx.strokeStyle = inkCss(BG);
+      ctx.strokeStyle = inkCss(pal.any([c, base]));
       ctx.lineWidth = rng.range(MIN + 1, 14);
       ctx.stroke();
     }
@@ -737,7 +739,7 @@ function motifs(ctx, rng, w, h, pal) {
   const offset = rng.chance(0.6);
   const size = rng.range(0.28, 0.5) * cw;
   const scheme = rng.pick(["cycle", "cycle", "weighted", "weighted", "single"]);
-  const seq = pal.seq(3, 0).map((b) => b.c).filter((c) => c !== base);
+  const seq = pal.seq(3).map((b) => b.c).filter((c) => c !== base);
   if (!seq.length) seq.push(pal.any(base));
   const single = seq[0];
   const tilt = rng.chance(0.3) ? rng.range(-0.4, 0.4) : 0;
@@ -749,7 +751,7 @@ function motifs(ctx, rng, w, h, pal) {
       let col;
       if (scheme === "single") col = single;
       else if (scheme === "cycle") col = seq[(((r + c) % seq.length) + seq.length) % seq.length];
-      else col = pal.pick(base, false);
+      else col = pal.pick(base);
       const rot = tilt * (alt && (r + c) % 2 ? -1 : 1);
       drawMotif(ctx, rng, kind, x, y, size, col, pal, rot);
     }
@@ -808,7 +810,7 @@ function arches(ctx, rng, w, h, pal) {
     ctx.rotate(Math.PI);
   }
   for (let i = 0; i < n; i++) {
-    const bands = pal.seq(rng.pick([2, 3, 3, 4, 4]), 0.5);
+    const bands = pal.seq(rng.pick([2, 3, 3, 4, 4]));
     const R = rng.range(w * 0.3, w * (n === 1 ? 0.8 : 0.6));
     const cx = n === 1 ? w / 2 + rng.range(-w * 0.15, w * 0.15) : rng.range(w * 0.05, w * 0.95);
     const apex = n === 1 ? rng.range(h * 0.02, h * 0.35) : h * ((i / n) * 0.7 + rng.range(-0.1, 0.15));
@@ -826,7 +828,7 @@ function arches(ctx, rng, w, h, pal) {
 function scallops(ctx, rng, w, h, pal) {
   // Rows of arches, each row laid over the one above it, so only a band of
   // every arch shows.
-  const bands = pal.seq(rng.pick([2, 3, 3, 4, 4, 4]), 0.5);
+  const bands = pal.seq(rng.pick([2, 3, 3, 4, 4, 4]));
   const total = bands.reduce((s, b) => s + b.wt, 0);
   const across = rng.pick([1, 1, 1, 2, 2, 3]);
   const aw = w / across;
@@ -860,7 +862,7 @@ function scallops(ctx, rng, w, h, pal) {
 
 function rainbow(ctx, rng, w, h, pal) {
   // Broad concentric bands around a point on the card's edge or corner.
-  const bands = pal.seq(rng.pick([3, 3, 4, 4, 4]), 0.6);
+  const bands = pal.seq(rng.pick([3, 3, 4, 4, 4]));
   const [cx, cy] = rng.pick([
     [w / 2, h],
     [w / 2, h],
@@ -883,7 +885,7 @@ function rainbow(ctx, rng, w, h, pal) {
 function lens(ctx, rng, w, h, pal) {
   // Concentric lens shapes (each the overlap of two circles), like an open
   // eye; some wedges swap the band colors so the bands break into shapes.
-  const bands = pal.seq(rng.pick([3, 3, 4, 4, 4]), 0.6);
+  const bands = pal.seq(rng.pick([3, 3, 4, 4, 4]));
   const across = rng.chance(0.75); // eye opens left to right
   const [W, H] = across ? [w, h] : [h, w];
   const cx = W / 2 + rng.range(-W * 0.1, W * 0.1);
@@ -933,7 +935,7 @@ function lens(ctx, rng, w, h, pal) {
 
 function pinwheel(ctx, rng, w, h, pal) {
   // Strongly curved rays sweeping out from a point near the middle.
-  const bands = pal.seq(rng.pick([3, 3, 4, 4, 4]), 0.6);
+  const bands = pal.seq(rng.pick([3, 3, 4, 4, 4]));
   const cx = w / 2 + rng.range(-w * 0.2, w * 0.2);
   const cy = h / 2 + rng.range(-h * 0.2, h * 0.2);
   const twist = rng.pick([1, -1]) * rng.range(2, 4);
@@ -1011,8 +1013,9 @@ function hero(ctx, rng, w, h, pal) {
   // On a plain background, a colored outline keeps the card to 3+ colors.
   const plain = base && !patterned;
   const outline = plain || patterned || rng.chance(0.55) ? rng.range(MIN + 2, 18) : 0;
-  const outlineInk = plain ? pal.any(base) : rng.chance(0.6) ? BG : pal.any();
-  const avoid = (prev) => [base, prev, plain ? outlineInk : null].filter(Boolean);
+  const outlineInk = pal.any(base);
+  const avoid = (prev) => [outline ? outlineInk : null, base, prev].filter(Boolean);
+  const inside = pal.without(outlineInk).without(base); // keeps the outline visible around a pattern
   const rot = kind === "triangle" && rng.chance(0.3) ? Math.PI / 2 : undefined;
   let prev = null;
   for (const [x, y, r] of spots) {
@@ -1040,7 +1043,7 @@ function hero(ctx, rng, w, h, pal) {
     if (patterned) {
       ctx.save();
       ctx.clip(kind === "ring" ? "evenodd" : "nonzero");
-      pickWeighted(rng, FILLS)(ctx, rng, w, h, base ? pal.without(base) : pal);
+      pickWeighted(rng, FILLS)(ctx, rng, w, h, inside);
       ctx.restore();
     } else {
       const c = pal.any(avoid(prev));
@@ -1080,11 +1083,12 @@ function split(ctx, rng, w, h, pal) {
   }
   ctx.closePath();
   const edge = rng.range(MIN + 1, 14);
-  ctx.strokeStyle = inkCss(rng.chance(0.6) ? BG : pal.any());
+  const edgeInk = pal.any();
+  ctx.strokeStyle = inkCss(edgeInk);
   ctx.lineWidth = edge * 2;
   ctx.stroke();
   ctx.clip();
-  pickWeighted(rng, FILLS)(ctx, rng, w, h, pal);
+  pickWeighted(rng, FILLS)(ctx, rng, w, h, pal.without(edgeInk));
   ctx.restore();
 }
 
@@ -1110,12 +1114,14 @@ function frame(ctx, rng, w, h, pal) {
     ctx.lineTo(x1, y1);
   } else SHAPES.circle(ctx, w / 2, h / 2, (x1 - x0) / 2);
   ctx.closePath();
-  ctx.strokeStyle = inkCss(rng.chance(0.6) ? BG : pal.any());
+  const edgeInk = pal.any();
+  const inside = pal.without(edgeInk);
+  ctx.strokeStyle = inkCss(edgeInk);
   ctx.lineWidth = edge * 2;
   ctx.stroke();
   ctx.clip();
-  if (rng.chance(0.2)) fillAll(ctx, pal.pick(), w, h);
-  else pickWeighted(rng, PATTERNS)(ctx, rng, w, h, pal);
+  if (rng.chance(0.2)) fillAll(ctx, inside.pick(), w, h);
+  else pickWeighted(rng, PATTERNS)(ctx, rng, w, h, inside);
   ctx.restore();
 }
 

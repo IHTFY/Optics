@@ -6,7 +6,7 @@
   import Help from "./components/Help.svelte";
   import Wedge from "./components/Wedge.svelte";
   import OrderToggle from "./components/OrderToggle.svelte";
-  import { AD_SLOT, LANDSCAPE_LAYOUT, SIDE_LAYOUT, adFits, adSizeFor, showAd, showsAd } from "./lib/ads.js";
+  import { AD_SLOT, LANDSCAPE_LAYOUT, SIDE_LAYOUT, adFits, adSizeFor, breakDue, breakThen, isBreaking, showAd, showsAd } from "./lib/ads.js";
   import { Game } from "./lib/game.svelte.js";
   import { outOfOrder } from "./lib/order.js";
   import { backOut } from "svelte/easing";
@@ -43,8 +43,10 @@
   // The box keeps the size it was given for the whole results screen, so a turn of the phone never swaps it for an empty one.
   let adSize = $state(null);
   const adFit = $derived(adSize && adFits(adSize, viewport));
+  // Decided once as each reveal opens: a full-screen ad skips this screen's own box, and a screen with a box gets no break after it.
+  const breakNext = $derived(game.result ? breakDue() : false);
   $effect.pre(() => {
-    adShown = showsAd(game.phase, adShown);
+    adShown = showsAd(game.phase, adShown, breakNext);
     if (!adShown) adSize = null;
     // A window with room for no box gets none; if a turn of the phone makes room during the results, the box comes then.
     else if (game.phase === "reveal") adSize ??= adSizeFor(viewport);
@@ -56,7 +58,7 @@
   });
   let collecting = $state(false);
 
-  async function nextRound() {
+  async function startNextRound() {
     if (collecting || game.phase !== "reveal") return;
     collecting = true;
     try {
@@ -68,6 +70,16 @@
     } finally {
       collecting = false;
     }
+  }
+
+  function nextRound() {
+    if (collecting || game.phase !== "reveal") return;
+    if (!breakNext) return startNextRound();
+    const { result } = game;
+    breakThen({
+      here: () => game.phase === "reveal" && game.result === result && !collecting,
+      go: startNextRound,
+    });
   }
 
   // Appears once the card has landed in the line.
@@ -86,9 +98,10 @@
   const knockDelay = (i) => (toggled ? 120 : i * 90 + 750);
 
   function toggleSorted() {
-    if (collecting) return;
-    toggled = true;
+    if (collecting || isBreaking()) return;
+    const before = game.sorted;
     game.toggleSorted();
+    if (game.sorted !== before) toggled = true;
   }
 
   /** Target amounts of the line in played order. */
@@ -118,29 +131,49 @@
       }
     };
     lineEl.addEventListener("wheel", onWheel, { passive: false });
-    return () => lineEl.removeEventListener("wheel", onWheel);
+
+    // Text size can resize the line without a window resize. Ignore scrollbar changes.
+    const resize = new ResizeObserver(() => scrollPendingIntoView("instant"));
+    resize.observe(lineEl, { box: "border-box" });
+    return () => {
+      resize.disconnect();
+      lineEl.removeEventListener("wheel", onWheel);
+    };
   });
+
+  function scrollPendingIntoView(behavior) {
+    if (drag || !game.canPlace) return;
+    const el = lineEl?.querySelector(".is-pending:not([inert])");
+    if (!el) return;
+    // Measure the layout box: a move animation still has the card transformed to its old slot.
+    const pad = parseFloat(getComputedStyle(lineEl).paddingLeft) || 0;
+    const min = el.offsetLeft + el.offsetWidth + pad - lineEl.clientWidth;
+    const max = el.offsetLeft - pad;
+    const target = Math.max(0, Math.min(max, Math.max(min, lineEl.scrollLeft)));
+    if (target !== lineEl.scrollLeft) lineEl.scrollTo({ left: target, behavior });
+  }
 
   // Keep the pending card in view when it moves by tap or keyboard.
   $effect(() => {
     game.slot;
     if (drag) return;
-    tick().then(() => {
-      lineEl
-        ?.querySelector(".is-pending")
-        ?.scrollIntoView({ behavior: ms(1) ? "smooth" : "auto", block: "nearest", inline: "nearest" });
-    });
+    tick().then(() => scrollPendingIntoView(ms(1) ? "smooth" : "auto"));
   });
 
   // After a challenge, bring the first misplaced card into view.
   $effect(() => {
-    if (!game.result || game.result.correct) return;
+    const result = game.result;
+    // Every new result starts untouched, correct or not, so a toggle never carries into the next round.
     toggled = false;
-    const first = Math.min(...game.result.bad);
+    if (!result || result.correct) return;
+    const first = Math.min(...result.bad);
     tick().then(() => {
       lineEl.children[first]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
     });
   });
+
+  /** `px` on a whole screen pixel: the dragged card is its own layer, and a layer between two pixels blurs. */
+  const snap = (px) => Math.round(px * devicePixelRatio) / devicePixelRatio;
 
   /** Layout of the committed cards as if the pending card were not in the line. */
   function lineGeometry() {
@@ -255,7 +288,8 @@
       }
       followDrag(line);
     }
-    drag.tilt *= 0.9;
+    // Below what shows on screen, stop: a card held still then needs no more painting.
+    drag.tilt = Math.abs(drag.tilt) < 0.05 ? 0 : drag.tilt * 0.9;
     frame = requestAnimationFrame(dragFrame);
   }
 
@@ -317,7 +351,7 @@
   }
 
   function onKeydown(e) {
-    if (e.target.closest?.("input, textarea, select, dialog, a[href]") || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isBreaking() || e.target.closest?.("input, textarea, select, dialog, a[href]") || e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
     if (game.phase === "play") {
       if (key === "arrowleft") game.step(-1);
@@ -391,6 +425,7 @@
             knock={knock(i)}
             knockDelay={knockDelay(i)}
             dim={game.sorted && !game.badIds.has(item.card.id)}
+            still={toggled}
           />
           {#if clashes[i]}
             <span class="clash" style:animation-delay="{ms(i * 90 + 500)}ms" aria-hidden="true">
@@ -465,8 +500,7 @@
       class:gliding
       bind:this={ghostEl}
       onpointerdown={gliding ? onPointerDown : undefined}
-      style:left="{drag.x - drag.offsetX}px"
-      style:top="{drag.y - drag.offsetY}px"
+      style:translate="{snap(drag.x - drag.offsetX)}px {snap(drag.y - drag.offsetY)}px"
       style:width="{drag.width}px"
       style:height="{drag.height}px"
       style:--tilt="{drag.tilt}deg"
@@ -733,7 +767,8 @@
     border-radius: 10px;
     background: var(--accent);
     color: var(--on-accent);
-    font-size: 1.1rem;
+    /* Capped so the button still fits the line's bottom padding and a narrow slot at large text sizes. */
+    font-size: min(1.1rem, 22px);
   }
 
   .slot .place:active {
@@ -842,9 +877,13 @@
 
   .collecting .slot { visibility: hidden; }
 
+  /* Moved with `translate`, which needs no layout. The glide after a drop animates `transform` on top of it. */
   .drag-ghost {
     position: fixed;
+    top: 0;
+    left: 0;
     z-index: 10;
+    will-change: translate;
     pointer-events: none;
   }
 
@@ -889,7 +928,8 @@
       flex-direction: column;
       height: auto;
       min-height: 0;
-      width: clamp(120px, 20vw, 220px);
+      /* Wide enough for the order toggle's two labels at the reader's text size: 3.7rem each covers the widest label measured (Played in DejaVu Sans Bold, WebKit's fallback on Linux), plus the toggle's 4px padding and 1px border on each side. */
+      width: max(clamp(120px, 20vw, 220px), calc(7.4rem + 10px));
     }
 
     .deck {
