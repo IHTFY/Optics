@@ -25,6 +25,7 @@
     "src/**/*.js",
     "src/**/*.svelte",
     "e2e/**/*.js",
+    "e2e/**/*.d.ts",
     "scripts/**/*.mjs",
     "eslint.config.js",
     "playwright.config.js",

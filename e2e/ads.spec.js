@@ -741,7 +741,7 @@ test("keyboard Tab, Enter, Space, and shortcuts after 2 s during a live ad break
     const close = document.createElement("button");
     close.id = "ad-close";
     close.textContent = "Close ad";
-    close.addEventListener("click", () => (window.__adClosed = (window.__adClosed ?? 0) + 1));
+    close.addEventListener("click", () => (window.__adClosed = Number(window.__adClosed ?? 0) + 1));
     document.getElementById("fake-ad").appendChild(close);
   });
   if (browserName === "chromium") {

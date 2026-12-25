@@ -163,7 +163,7 @@ test("every card pattern draws several colors", async ({ page }) => {
   });
 
   for (const { name, draws, unpainted } of results) {
-    expect.soft(unpainted, `${name} covers the card`).toBeLessThan(0.001);
+    expect.soft(unpainted, `${String(name)} covers the card`).toBeLessThan(0.001);
     const several = draws.filter((shares) => shares.filter((v) => v >= 0.01).length >= 2).length;
     expect(several / draws.length, name).toBeGreaterThanOrEqual(0.9);
     for (const shares of draws) expect(Math.max(...shares), name).toBeLessThan(0.98);

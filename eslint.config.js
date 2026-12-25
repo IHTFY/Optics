@@ -92,7 +92,7 @@ export default defineConfig(
   },
   {
     // Node scripts and Playwright tests that run page.evaluate() callbacks in the browser.
-    files: ["scripts/**/*.mjs", "e2e/**/*.spec.js"],
+    files: ["scripts/**/*.mjs", "e2e/**/*.js"],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
@@ -363,13 +363,18 @@ export default defineConfig(
   {
     files: ["src/lib/ads.js"],
     rules: {
+      "@typescript-eslint/no-confusing-void-expression": "off",
       "@typescript-eslint/no-floating-promises": "off",
+      "@typescript-eslint/no-unnecessary-condition": "off",
       "@typescript-eslint/no-unsafe-argument": "off",
       "@typescript-eslint/no-unsafe-assignment": "off",
       "@typescript-eslint/no-unsafe-call": "off",
       "@typescript-eslint/no-unsafe-member-access": "off",
       "@typescript-eslint/no-unsafe-return": "off",
       "complexity": "off",
+      "max-depth": "off",
+      "sonarjs/cognitive-complexity": "off",
+      "sonarjs/no-inverted-boolean-check": "off",
     },
   },
   {

@@ -406,7 +406,10 @@ function focusIn({ inApp = true } = {}) {
   return blurred;
 }
 
-/** Minimal fake DOM element for tabindex save/restore tests. */
+/**
+ * Minimal fake DOM element for tabindex save/restore tests.
+ * @param {string | null} [tabindex]
+ */
 function fakeControl(tabindex = null, { tabIndex, scrollable = false } = {}) {
   let attr = tabindex;
   return {
@@ -568,7 +571,8 @@ describe("full-screen ad breaks", () => {
     const ads = breakLoader();
     const { breakThen, isBreaking } = await loadAds();
     const controls = [fakeControl(null)];
-    document.getElementById = (id) => (id === "app" ? { querySelectorAll: () => controls } : null);
+    const app = { querySelectorAll: () => controls };
+    document.getElementById = (id) => (id === "app" ? app : null);
     const ad = { closest: () => null };
     const game = { closest: (selector) => (selector === "#app" ? {} : null) };
     const g = fakeGame();
@@ -592,7 +596,7 @@ describe("full-screen ad breaks", () => {
     // With the ad hidden, the next key press ends the break without starting a round.
     keyDown(game);
     expect(isBreaking()).toBe(false);
-    expect(controls[0].getAttribute("tabindex")).toBe(null);
+    expect(controls[0].getAttribute("tabindex")).toBeNull();
     expect(g.log).toEqual(["pause", "resume"]);
 
     // An ad that reports its end later moves nothing.
@@ -631,7 +635,8 @@ describe("full-screen ad breaks", () => {
       closest: (selector) => (selector === "#app" ? {} : null),
       blur: () => (activeBlurred = true),
     };
-    document.getElementById = (id) => (id === "app" ? { querySelectorAll: () => controls } : null);
+    const app = { querySelectorAll: () => controls };
+    document.getElementById = (id) => (id === "app" ? app : null);
 
     const g = fakeGame();
     breakThen(g);
