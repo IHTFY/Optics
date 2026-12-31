@@ -12,12 +12,9 @@ const TS_NOCHECK_FILES = [
   "e2e/ads.spec.js",
   "e2e/engine.spec.js",
   "e2e/gameplay.spec.js",
-  "e2e/icon.spec.js",
   "e2e/percentages.spec.js",
   "e2e/polish.spec.js",
   "e2e/regrab.spec.js",
-  "e2e/stale-draw.spec.js",
-  "e2e/tap-response.spec.js",
   "e2e/verdict-ring.spec.js",
   "scripts/icons.mjs",
   "src/App.svelte",
@@ -25,18 +22,13 @@ const TS_NOCHECK_FILES = [
   "src/components/Help.svelte",
   "src/components/OrderToggle.svelte",
   "src/components/Wedge.svelte",
-  "src/contrast.test.js",
   "src/lib/ads.js",
   "src/lib/ads.test.js",
   "src/lib/art.js",
   "src/lib/card.js",
-  "src/lib/colors.js",
   "src/lib/game.svelte.js",
   "src/lib/motion.js",
-  "src/lib/order.js",
   "src/lib/quantize.js",
-  "src/lib/quantize.test.js",
-  "src/lib/rng.js",
   "src/main.js",
 ];
 
@@ -174,14 +166,6 @@ export default defineConfig(
     },
   },
   {
-    files: ["e2e/icon.spec.js"],
-    rules: {
-      "@typescript-eslint/restrict-plus-operands": "off",
-      "max-depth": "off",
-      "sonarjs/cognitive-complexity": "off",
-    },
-  },
-  {
     files: ["e2e/percentages.spec.js"],
     rules: {
       "@typescript-eslint/no-base-to-string": "off",
@@ -221,26 +205,6 @@ export default defineConfig(
       "@typescript-eslint/restrict-plus-operands": "off",
       "@typescript-eslint/unbound-method": "off",
       "sonarjs/no-fixed-wait-in-tests": "off",
-    },
-  },
-  {
-    files: ["e2e/stale-draw.spec.js"],
-    rules: {
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/no-unsafe-call": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-      "@typescript-eslint/unbound-method": "off",
-    },
-  },
-  {
-    files: ["e2e/tap-response.spec.js"],
-    rules: {
-      "@typescript-eslint/no-unsafe-call": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-      "@typescript-eslint/restrict-plus-operands": "off",
-      "@typescript-eslint/unbound-method": "off",
     },
   },
   {
@@ -342,15 +306,6 @@ export default defineConfig(
     },
   },
   {
-    files: ["src/contrast.test.js"],
-    rules: {
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/restrict-plus-operands": "off",
-      "@typescript-eslint/restrict-template-expressions": "off",
-      "sonarjs/prefer-regexp-exec": "off",
-    },
-  },
-  {
     files: ["src/lib/ads.js"],
     rules: {
       "@typescript-eslint/no-confusing-void-expression": "off",
@@ -409,15 +364,6 @@ export default defineConfig(
     },
   },
   {
-    files: ["src/lib/colors.js"],
-    rules: {
-      "@typescript-eslint/no-unsafe-argument": "off",
-      "@typescript-eslint/no-unsafe-call": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/restrict-template-expressions": "off",
-    },
-  },
-  {
     files: ["src/lib/game.svelte.js"],
     rules: {
       "@typescript-eslint/no-confusing-void-expression": "off",
@@ -445,16 +391,6 @@ export default defineConfig(
     },
   },
   {
-    files: ["src/lib/order.js"],
-    rules: {
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/no-unsafe-call": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-      "sonarjs/cognitive-complexity": "off",
-    },
-  },
-  {
     files: ["src/lib/quantize.js"],
     rules: {
       "@typescript-eslint/no-unsafe-argument": "off",
@@ -463,27 +399,6 @@ export default defineConfig(
       "@typescript-eslint/no-unsafe-return": "off",
       "max-depth": "off",
       "sonarjs/cognitive-complexity": "off",
-    },
-  },
-  {
-    files: ["src/lib/quantize.test.js"],
-    rules: {
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-      "@typescript-eslint/restrict-plus-operands": "off",
-    },
-  },
-  {
-    files: ["src/lib/rng.js"],
-    rules: {
-      "@typescript-eslint/no-unnecessary-condition": "off",
-      "@typescript-eslint/no-unsafe-argument": "off",
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-      "@typescript-eslint/restrict-plus-operands": "off",
-      "sonarjs/pseudo-random": "off",
     },
   },
   {

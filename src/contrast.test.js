@@ -1,22 +1,27 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { COLORS, PALETTE, hexToRgb } from "./lib/colors.js";
 
 const css = readFileSync(new URL("./app.css", import.meta.url), "utf8");
-const token = (name) => css.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))[1];
+const token = (/** @type {string} */ name) => {
+  const hex = new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(css)?.[1];
+  if (!hex) throw new Error(`app.css has no six-digit --${name}`);
+  return hex;
+};
 
 // WCAG 2 relative luminance and contrast ratio.
-const luminance = (hex) => {
-  const [r, g, b] = hexToRgb(hex).map((channel) => {
-    const c = channel / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const linear = (/** @type {number} */ channel) => {
+  const c = channel / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 };
-const contrast = (a, b) => {
-  const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y);
-  return (light + 0.05) / (dark + 0.05);
+const luminance = (/** @type {string} */ hex) => {
+  const [r, g, b] = hexToRgb(hex);
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+};
+const contrast = (/** @type {string} */ a, /** @type {string} */ b) => {
+  const x = luminance(a);
+  const y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
 
 describe("text colors", () => {
