@@ -1,10 +1,11 @@
 /** What the tests read from the page: the running game (dev builds only) and the geometry from ring-geometry.js. */
 interface Window {
   __game: {
-    line: { id: number }[];
+    line: { id: number; counts: Record<string, number> }[];
     pending: { id: number; seed: number; src: string } | null;
     slot: number | null;
     target: string;
+    challenge: () => void;
   };
   /** Counted by tap-response.spec.js. */
   __draws: number;

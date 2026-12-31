@@ -10,31 +10,25 @@ const gitignorePath = fileURLToPath(new URL("./.gitignore", import.meta.url));
 
 const TS_NOCHECK_FILES = [
   "e2e/ads.spec.js",
-  "e2e/engine.spec.js",
   "e2e/gameplay.spec.js",
   "e2e/percentages.spec.js",
-  "e2e/polish.spec.js",
   "e2e/regrab.spec.js",
   "e2e/verdict-ring.spec.js",
   "scripts/icons.mjs",
   "src/App.svelte",
-  "src/components/Card.svelte",
   "src/components/Help.svelte",
   "src/components/OrderToggle.svelte",
   "src/components/Wedge.svelte",
   "src/lib/ads.js",
   "src/lib/ads.test.js",
   "src/lib/art.js",
-  "src/lib/card.js",
   "src/lib/game.svelte.js",
   "src/lib/motion.js",
-  "src/lib/quantize.js",
   "src/main.js",
 ];
 
 const SVELTE_NOCHECK_FILES = [
   "src/App.svelte",
-  "src/components/Card.svelte",
   "src/components/Help.svelte",
   "src/components/OrderToggle.svelte",
   "src/components/Wedge.svelte",
@@ -138,18 +132,6 @@ export default defineConfig(
     },
   },
   {
-    files: ["e2e/engine.spec.js"],
-    rules: {
-      "@typescript-eslint/no-unsafe-argument": "off",
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/no-unsafe-call": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-      "@typescript-eslint/restrict-plus-operands": "off",
-      "max-depth": "off",
-    },
-  },
-  {
     files: ["e2e/gameplay.spec.js"],
     rules: {
       "@typescript-eslint/no-unsafe-argument": "off",
@@ -177,21 +159,6 @@ export default defineConfig(
       "@typescript-eslint/restrict-template-expressions": "off",
       "no-irregular-whitespace": "off",
       "sonarjs/no-fixed-wait-in-tests": "off",
-    },
-  },
-  {
-    files: ["e2e/polish.spec.js"],
-    rules: {
-      "@typescript-eslint/no-unsafe-argument": "off",
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/no-unsafe-call": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-      "@typescript-eslint/restrict-plus-operands": "off",
-      "@typescript-eslint/restrict-template-expressions": "off",
-      "max-depth": "off",
-      "sonarjs/cognitive-complexity": "off",
-      "sonarjs/no-skipped-tests": "off",
     },
   },
   {
@@ -256,14 +223,6 @@ export default defineConfig(
       "sonarjs/cognitive-complexity": "off",
       "sonarjs/different-types-comparison": "off",
       "sonarjs/no-nested-conditional": "off",
-    },
-  },
-  {
-    files: ["src/components/Card.svelte"],
-    rules: {
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "svelte/require-each-key": "off",
     },
   },
   {
@@ -354,16 +313,6 @@ export default defineConfig(
     },
   },
   {
-    files: ["src/lib/card.js"],
-    rules: {
-      "@typescript-eslint/no-unsafe-argument": "off",
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/no-unsafe-call": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-    },
-  },
-  {
     files: ["src/lib/game.svelte.js"],
     rules: {
       "@typescript-eslint/no-confusing-void-expression": "off",
@@ -388,17 +337,6 @@ export default defineConfig(
       "@typescript-eslint/no-unsafe-return": "off",
       "@typescript-eslint/restrict-plus-operands": "off",
       "@typescript-eslint/restrict-template-expressions": "off",
-    },
-  },
-  {
-    files: ["src/lib/quantize.js"],
-    rules: {
-      "@typescript-eslint/no-unsafe-argument": "off",
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-      "max-depth": "off",
-      "sonarjs/cognitive-complexity": "off",
     },
   },
   {

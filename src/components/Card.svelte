@@ -1,11 +1,27 @@
 <script>
-  // @ts-nocheck -- existing strict-lint exception, tracked in #59
   import { fly } from "svelte/transition";
   import { backOut } from "svelte/easing";
   import { COLORS, formatPercent } from "../lib/card.js";
   import { PALETTE } from "../lib/colors.js";
   import { ms } from "../lib/motion.js";
 
+  /**
+   * @typedef {import("../lib/colors.js").Color} Color
+   * @typedef {object} Props
+   * @property {{ src: string, counts: Record<Color, number> }} card
+   * @property {Color} target
+   * @property {boolean} [pending]
+   * @property {boolean} [reveal]
+   * @property {"good" | "bad" | null} [verdict]
+   * @property {number} [order]
+   * @property {boolean} [ghost]
+   * @property {number | null} [knock]
+   * @property {number} [knockDelay]
+   * @property {boolean} [dim]
+   * @property {boolean} [still]
+   */
+
+  /** @type {Props} */
   let { card, target, pending = false, reveal = false, verdict = null, order = 0, ghost = false,
     knock = null, knockDelay = 0, dim = false, still = false } = $props();
 
@@ -33,7 +49,7 @@
         <i style:background={PALETTE[target]}></i>{formatPercent(card.counts[target])}
       </div>
       <div class="others">
-        {#each others as color}
+        {#each others as color (color)}
           <span><i style:background={PALETTE[color]}></i>{formatPercent(card.counts[color])}</span>
         {/each}
       </div>

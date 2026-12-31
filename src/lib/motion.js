@@ -5,7 +5,7 @@ import { crossfade } from "svelte/transition";
 const reducedMotion =
   typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export const ms = (duration) => (reducedMotion ? 0 : duration);
+export const ms = (/** @type {number} */ duration) => (reducedMotion ? 0 : duration);
 
 /** A card being dealt: slides up and settles from a slight tilt. */
 function deal(node, { delay = 0, duration = 420 } = {}) {
