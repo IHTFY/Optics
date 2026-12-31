@@ -1,9 +1,8 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { describe, expect, it } from "vitest";
 import { classify, paint } from "./quantize.js";
 import { COLORS, INK, hexToRgb, PALETTE } from "./colors.js";
 
-const rgba = (...pixels) => new Uint8ClampedArray(pixels.flatMap((p) => [...p, 255]));
+const rgba = (/** @type {number[][]} */ ...pixels) => new Uint8ClampedArray(pixels.flatMap((p) => [...p, 255]));
 
 describe("classify", () => {
   it("counts pure ink pixels exactly", () => {
@@ -20,19 +19,24 @@ describe("classify", () => {
 
   it("assigns every pixel to exactly one class", () => {
     const pixels = Array.from({ length: 1000 }, (_, i) => [(i * 37) % 256, (i * 91) % 256, (i * 53) % 256]);
+    /** @type {{ counts: Record<string, number> }} */
     const { counts } = classify(rgba(...pixels));
     expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(1000);
   });
 });
 
-// The straightforward version: squared distance to each ink, first nearest wins.
+/**
+ * The straightforward version: squared distance to each ink, first nearest wins.
+ * @param {Uint8ClampedArray} data
+ */
 function reference(data) {
   const inks = COLORS.map((name) => INK[name]);
+  const channel = (/** @type {number} */ at) => data[at] ?? NaN;
   return Uint8Array.from({ length: data.length / 4 }, (_, i) => {
     let best = 0;
     let bestDist = Infinity;
     inks.forEach(([ir, ig, ib], c) => {
-      const d = (data[i * 4] - ir) ** 2 + (data[i * 4 + 1] - ig) ** 2 + (data[i * 4 + 2] - ib) ** 2;
+      const d = (channel(i * 4) - ir) ** 2 + (channel(i * 4 + 1) - ig) ** 2 + (channel(i * 4 + 2) - ib) ** 2;
       if (d < bestDist) {
         bestDist = d;
         best = c;

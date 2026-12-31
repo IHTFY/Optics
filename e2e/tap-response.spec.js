@@ -1,15 +1,17 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { expect, test } from "@playwright/test";
 
 test("placing a card draws no new card until the placed card has been shown", async ({ page, baseURL }) => {
   await page.route("**/*", (route) =>
-    new URL(route.request().url()).origin === new URL(baseURL).origin ? route.continue() : route.abort()
+    new URL(route.request().url()).origin === new URL(baseURL ?? "").origin ? route.continue() : route.abort()
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
     // The same cards every run. A random streak of three look-alike cards would empty the queue and draw the next card during the key press.
     let seed = 0;
-    crypto.getRandomValues = (array) => { array[0] = ++seed; return array; };
+    crypto.getRandomValues = (array) => {
+      if (array instanceof Uint32Array) array[0] = ++seed;
+      return array;
+    };
     Math.random = () => 0;
     window.__draws = 0;
     window.__encoded = 0;
@@ -23,11 +25,13 @@ test("placing a card draws no new card until the placed card has been shown", as
       }, { capture: true });
     }
     // Every card is encoded once, as the last step of drawing it.
-    const encode = OffscreenCanvas.prototype.convertToBlob;
-    OffscreenCanvas.prototype.convertToBlob = function (...args) {
+    const encode = /** @type {(this: OffscreenCanvas, options?: ImageEncodeOptions) => Promise<Blob>} */ (
+      Reflect.get(OffscreenCanvas.prototype, "convertToBlob")
+    );
+    OffscreenCanvas.prototype.convertToBlob = function (/** @type {ImageEncodeOptions | undefined} */ options) {
       window.__draws++;
       if (answering) window.__drawsBeforeFrame++;
-      const blob = encode.apply(this, args);
+      const blob = encode.call(this, options);
       const count = () => window.__encoded++;
       blob.then(count, count);
       return blob;
