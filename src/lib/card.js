@@ -1,4 +1,3 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { drawArt } from "./art.js";
 import { COLORS } from "./colors.js";
 import { classify, paint } from "./quantize.js";
@@ -12,6 +11,10 @@ export const CARD_PIXELS = CARD_WIDTH * CARD_HEIGHT;
 
 let nextId = 1;
 
+/**
+ * @param {number} width
+ * @param {number} height
+ */
 function makeCanvas(width, height) {
   if (typeof OffscreenCanvas !== "undefined") {
     return new OffscreenCanvas(width, height);
@@ -22,8 +25,9 @@ function makeCanvas(width, height) {
   return canvas;
 }
 
+/** @param {OffscreenCanvas | HTMLCanvasElement} canvas */
 async function toUrl(canvas) {
-  if (canvas.convertToBlob) {
+  if ("convertToBlob" in canvas) {
     return URL.createObjectURL(await canvas.convertToBlob({ type: "image/png" }));
   }
   return canvas.toDataURL("image/png");
@@ -32,7 +36,10 @@ async function toUrl(canvas) {
 /** Render a card from a seed. Returns its image URL and exact pixel counts. */
 export async function createCard(seed = randomSeed()) {
   const canvas = makeCanvas(CARD_WIDTH, CARD_HEIGHT);
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const ctx = /** @type {OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null} */ (
+    canvas.getContext("2d", { willReadFrequently: true })
+  );
+  if (!ctx) throw new Error("No 2D canvas");
 
   drawArt(ctx, createRng(seed), CARD_WIDTH, CARD_HEIGHT);
 
@@ -47,6 +54,6 @@ export async function createCard(seed = randomSeed()) {
 // One decimal, in the browser's own locale: "47.3%" in US English, "47,3 %" in French.
 const percentFormat = new Intl.NumberFormat(undefined, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-export const formatPercent = (count) => percentFormat.format(count / CARD_PIXELS);
+export const formatPercent = (/** @type {number} */ count) => percentFormat.format(count / CARD_PIXELS);
 
 export { COLORS };

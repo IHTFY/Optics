@@ -1,4 +1,3 @@
-// @ts-nocheck -- existing strict-lint exception, tracked in #59
 import { expect, test } from "@playwright/test";
 
 // The image a player sees must contain exactly the pixel counts used for scoring, and no color but the four.
@@ -7,10 +6,9 @@ test("card image pixels match the scored counts", async ({ page }) => {
   const results = await page.evaluate(async () => {
     const { createCard, CARD_WIDTH, CARD_HEIGHT } = await import("/src/lib/card.js");
     const { PALETTE, COLORS, hexToRgb } = await import("/src/lib/colors.js");
-    const key = ([r, g, b]) => (r << 16) | (g << 8) | b;
-    const lookup = new Map(
-      COLORS.map((name) => [key(hexToRgb(PALETTE[name])), name])
-    );
+    const key = (/** @type {ArrayLike<number>} */ data, at = 0) =>
+      ((data[at] ?? 0) << 16) | ((data[at + 1] ?? 0) << 8) | (data[at + 2] ?? 0);
+    const lookup = new Map(COLORS.map((name) => [key(hexToRgb(PALETTE[name])), name]));
 
     const out = [];
     for (let seed = 1; seed <= 40; seed++) {
@@ -22,11 +20,12 @@ test("card image pixels match the scored counts", async ({ page }) => {
       canvas.width = CARD_WIDTH;
       canvas.height = CARD_HEIGHT;
       const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("No 2D canvas");
       ctx.drawImage(img, 0, 0);
       const data = ctx.getImageData(0, 0, CARD_WIDTH, CARD_HEIGHT).data;
       const seen = { red: 0, blue: 0, yellow: 0, cyan: 0, other: 0 };
       for (let i = 0; i < data.length; i += 4) {
-        seen[lookup.get(key([data[i], data[i + 1], data[i + 2]])) ?? "other"]++;
+        seen[lookup.get(key(data, i)) ?? "other"]++;
       }
       out.push({ counts: card.counts, seen, width: img.naturalWidth, height: img.naturalHeight });
     }
@@ -36,10 +35,7 @@ test("card image pixels match the scored counts", async ({ page }) => {
   for (const { counts, seen, width, height } of results) {
     expect(width).toBe(400);
     expect(height).toBe(640);
-    expect(seen.other).toBe(0);
-    for (const color of ["red", "blue", "yellow", "cyan"]) {
-      expect(seen[color]).toBe(counts[color]);
-    }
+    expect(seen).toEqual({ ...counts, other: 0 });
   }
 });
 
@@ -67,6 +63,7 @@ test("card art color shares are balanced and widely spread", async ({ page }) =>
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("No 2D canvas");
     const out = [];
     for (let s = 1; s <= 300; s++) {
       drawArt(ctx, createRng(s * 104729 + 7), W, H);
@@ -77,9 +74,9 @@ test("card art color shares are balanced and widely spread", async ({ page }) =>
   });
 
   const n = shares.length;
-  const column = (i) => shares.map((row) => row[i]);
-  const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
-  const sd = (xs) => Math.sqrt(mean(xs.map((x) => (x - mean(xs)) ** 2)));
+  const column = (/** @type {number} */ i) => shares.map((row) => row[i] ?? NaN);
+  const mean = (/** @type {number[]} */ xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const sd = (/** @type {number[]} */ xs) => Math.sqrt(mean(xs.map((x) => (x - mean(xs)) ** 2)));
 
   // Every color gets the same share on average.
   const means = [0, 1, 2, 3].map((i) => mean(column(i)));
@@ -111,6 +108,7 @@ test("twisted rays leave no part of the card unpainted", async ({ page }) => {
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("No 2D canvas");
     const rng = createRng(11);
     const worst = [];
     for (let s = 0; s < 30; s++) {
@@ -121,8 +119,7 @@ test("twisted rays leave no part of the card unpainted", async ({ page }) => {
       const cy = H / 2 + rng.range(-H * 0.2, H * 0.2);
       rays(ctx, cx, cy, bands, rng.int(1, 3), twist, rng.range(0, 2 * Math.PI), Math.hypot(W, H), 96);
       const { data } = ctx.getImageData(0, 0, W, H);
-      let clear = 0;
-      for (let i = 3; i < data.length; i += 4) if (data[i] < 128) clear++;
+      const clear = data.filter((v, i) => i % 4 === 3 && v < 128).length;
       worst.push(clear / (W * H));
     }
     return Math.max(...worst);
@@ -144,26 +141,30 @@ test("every card pattern draws several colors", async ({ page }) => {
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    return PATTERNS.map(([pattern]) => {
-      const draws = [];
-      let unpainted = 0;
-      for (let s = 1; s <= 40; s++) {
-        ctx.clearRect(0, 0, W, H);
-        const rng = createRng(s * 7907 + 3);
-        pattern(ctx, rng, W, H, makePalette(rng));
-        const { data } = ctx.getImageData(0, 0, W, H);
-        let clear = 0;
-        for (let i = 3; i < data.length; i += 4) if (data[i] < 128) clear++;
-        unpainted = Math.max(unpainted, clear / (W * H));
-        const { counts } = classify(data);
-        draws.push(COLORS.map((c) => counts[c] / (W * H)));
-      }
-      return { name: pattern.name, draws, unpainted };
+    if (!ctx) throw new Error("No 2D canvas");
+    const patterns = /** @type {[(...args: unknown[]) => void, number][]} */ (PATTERNS);
+    /** The share of the card left unpainted, and each color's share, for one draw of a pattern. */
+    const drawOnce = (/** @type {(...args: unknown[]) => void} */ pattern, /** @type {number} */ seed) => {
+      ctx.clearRect(0, 0, W, H);
+      const rng = createRng(seed);
+      pattern(ctx, rng, W, H, makePalette(rng));
+      const { data } = ctx.getImageData(0, 0, W, H);
+      const clear = data.filter((v, i) => i % 4 === 3 && v < 128).length / (W * H);
+      const { counts } = classify(data);
+      return { clear, shares: COLORS.map((c) => counts[c] / (W * H)) };
+    };
+    return patterns.map(([pattern]) => {
+      const drawn = Array.from({ length: 40 }, (_, i) => drawOnce(pattern, (i + 1) * 7907 + 3));
+      return {
+        name: pattern.name,
+        draws: drawn.map((d) => d.shares),
+        unpainted: Math.max(...drawn.map((d) => d.clear)),
+      };
     });
   });
 
   for (const { name, draws, unpainted } of results) {
-    expect.soft(unpainted, `${String(name)} covers the card`).toBeLessThan(0.001);
+    expect.soft(unpainted, `${name} covers the card`).toBeLessThan(0.001);
     const several = draws.filter((shares) => shares.filter((v) => v >= 0.01).length >= 2).length;
     expect(several / draws.length, name).toBeGreaterThanOrEqual(0.9);
     for (const shares of draws) expect(Math.max(...shares), name).toBeLessThan(0.98);
