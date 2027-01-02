@@ -13,12 +13,22 @@ describe("registerServiceWorker", () => {
 
     const doc = Object.assign(new EventTarget(), { visibilityState: /** @type {DocumentVisibilityState} */ ("visible") });
     const addListener = vi.spyOn(doc, "addEventListener");
-    const register = vi.fn(() => Promise.reject(new DOMException("blocked", "SecurityError")));
+    /** @type {[string, RegistrationOptions | undefined][]} */
+    const registerCalls = [];
+    /**
+     * Plain function (not vi.fn) so the spy wrapper does not attach its own rejection handler.
+     * @param {string | URL} url
+     * @param {RegistrationOptions} [options]
+     */
+    const register = (url, options) => {
+      registerCalls.push([String(url), options]);
+      return Promise.reject(new DOMException("blocked", "SecurityError"));
+    };
 
     try {
       registerServiceWorker({ register }, doc);
       await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(register).toHaveBeenCalledWith("/sw.js", { scope: "/" });
+      expect(registerCalls).toEqual([["/sw.js", { scope: "/" }]]);
       expect(addListener).not.toHaveBeenCalled();
       expect(rejections).toEqual([]);
     } finally {
@@ -36,21 +46,25 @@ describe("registerServiceWorker", () => {
     process.on("unhandledRejection", onRejection);
 
     const doc = Object.assign(new EventTarget(), { visibilityState: /** @type {DocumentVisibilityState} */ ("hidden") });
-    const update = vi.fn(() => Promise.reject(new TypeError("offline")));
+    let updates = 0;
+    const update = () => {
+      updates += 1;
+      return Promise.reject(new TypeError("offline"));
+    };
     const reg = /** @type {ServiceWorkerRegistration} */ (/** @type {unknown} */ ({ update }));
-    const register = vi.fn(() => Promise.resolve(reg));
+    const register = () => Promise.resolve(reg);
 
     try {
       registerServiceWorker({ register }, doc);
       await Promise.resolve();
 
       doc.dispatchEvent(new Event("visibilitychange"));
-      expect(update).not.toHaveBeenCalled();
+      expect(updates).toBe(0);
 
       doc.visibilityState = "visible";
       doc.dispatchEvent(new Event("visibilitychange"));
       await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(update).toHaveBeenCalledTimes(1);
+      expect(updates).toBe(1);
       expect(rejections).toEqual([]);
     } finally {
       process.off("unhandledRejection", onRejection);
