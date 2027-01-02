@@ -4,6 +4,7 @@ import "@fontsource/anton/latin-400.css";
 import "./app.css";
 import App from "./App.svelte";
 import { loadForBuyer } from "./lib/ads.js";
+import { registerServiceWorker } from "./lib/sw.js";
 
 // A full-screen ad adds #google_vignette to the address while it shows and steps Back off it as it
 // closes. A reload or a restored tab can bring that mark back with no ad up; drop it, or the next
@@ -22,9 +23,5 @@ export default mount(App, { target: document.getElementById("app") });
 // next launch without reloading a round in progress. Installed PWAs are rarely
 // reloaded, so re-check for a new worker whenever the app returns to the foreground.
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register("/sw.js", { scope: "/" }).then((reg) => {
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") reg.update().catch(() => {});
-    });
-  });
+  registerServiceWorker(navigator.serviceWorker);
 }
